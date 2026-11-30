@@ -64,17 +64,44 @@ export function DateField({
         </Text>
       </Pressable>
       {open && (
-        <DateTimePicker
-          value={isoToPickerDate(opensOn)}
-          minimumDate={min ? isoToPickerDate(min) : undefined}
-          maximumDate={max ? isoToPickerDate(max) : undefined}
-          onValueChange={(_event, date) => {
+        <DatePickerDialog
+          value={opensOn}
+          min={min}
+          max={max}
+          onPick={(iso) => {
             setOpen(false)
-            onChange(pickerDateToIso(date))
+            onChange(iso)
           }}
           onDismiss={() => setOpen(false)}
         />
       )}
     </>
+  )
+}
+
+// The dialog on its own, for a caller with its own control to open it from (the day rail's
+// date line). Mount it to open it and unmount it in `onPick` and `onDismiss`.
+export function DatePickerDialog({
+  value,
+  min,
+  max,
+  onPick,
+  onDismiss,
+}: {
+  /** The day the dialog opens on, `YYYY-MM-DD`. */
+  value: string
+  min?: string
+  max?: string
+  onPick: (iso: string) => void
+  onDismiss: () => void
+}) {
+  return (
+    <DateTimePicker
+      value={isoToPickerDate(value)}
+      minimumDate={min ? isoToPickerDate(min) : undefined}
+      maximumDate={max ? isoToPickerDate(max) : undefined}
+      onValueChange={(_event, date) => onPick(pickerDateToIso(date))}
+      onDismiss={onDismiss}
+    />
   )
 }
