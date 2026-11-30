@@ -1,7 +1,9 @@
+import { CalendarIcon } from "lucide-react-native";
 import { Pressable, ScrollView, View } from "react-native";
 
 import type { Day } from "@shared/dtos/day";
 import { getDayColor } from "@shared/itinerary/colors";
+import { palette } from "@shared/tokens";
 import { formatDayDate } from "@shared/utils/date";
 
 import { conditionsTeaser } from "./weather-sea-panel";
@@ -21,10 +23,13 @@ export function DayRail({
   days,
   selectedDayId,
   onDayPress,
+  onEditDate,
 }: {
   days: Day[];
   selectedDayId: string | null;
   onDayPress: (dayId: string) => void;
+  /** Given in edit mode (M43 WP3): each card's date becomes the way into dating that day. */
+  onEditDate?: (dayId: string) => void;
 }) {
   const validDays = days.filter((day) => day.id);
   if (validDays.length === 0) return null;
@@ -39,6 +44,7 @@ export function DayRail({
               day={day}
               active={day.id === selectedDayId}
               onPress={() => onDayPress(day.id as string)}
+              onEditDate={onEditDate && (() => onEditDate(day.id as string))}
             />
           ))}
         </Stack>
@@ -56,10 +62,12 @@ function DayCard({
   day,
   active,
   onPress,
+  onEditDate,
 }: {
   day: Day;
   active: boolean;
   onPress: () => void;
+  onEditDate?: () => void;
 }) {
   const date = formatDayDate(day.date);
   const teaser = conditionsTeaser(day);
@@ -89,7 +97,24 @@ function DayCard({
       >
         Day {day.dayNumber}
       </Text>
-      <Text className="text-[11px] text-muted-foreground">{date}</Text>
+      {onEditDate ? (
+        // Its own button, so pressing the date does not also select the day.
+        <Pressable
+          onPress={onEditDate}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={day.date ? `Change the date of day ${day.dayNumber}` : `Set the date of day ${day.dayNumber}`}
+          className="flex-row items-center gap-1"
+          testID={`day-date-${day.id}`}
+        >
+          <CalendarIcon size={11} color={palette.ocean500} />
+          <Text className="text-[11px] text-primary underline">
+            {day.date ? date : "Add date"}
+          </Text>
+        </Pressable>
+      ) : (
+        <Text className="text-[11px] text-muted-foreground">{date}</Text>
+      )}
       {teaser && (
         <Text className="text-[11px] text-muted-foreground" numberOfLines={1}>
           {teaser}

@@ -101,6 +101,58 @@ describe("DayRail", () => {
     expect(queryByText(/point/i)).toBeNull();
   });
 
+  // M43 WP3: in edit mode the date line of a day card is the way into dating that day.
+  describe("when the dates can be edited", () => {
+    it("makes each day's date a button that names the day, whether or not it has one", async () => {
+      const onEditDate = jest.fn();
+      const { getByTestId, getByText } = await render(
+        <DayRail
+          days={[{ ...days[0], date: "2026-07-14" }, days[1]]}
+          selectedDayId="day-1"
+          onDayPress={jest.fn()}
+          onEditDate={onEditDate}
+        />,
+      );
+
+      expect(getByText("14 Jul 2026")).toBeTruthy();
+      expect(getByText("Add date")).toBeTruthy();
+
+      await fireEvent.press(getByTestId("day-date-day-2"));
+      expect(onEditDate).toHaveBeenCalledWith("day-2");
+    });
+
+    it("does not also select the day when its date is pressed", async () => {
+      const onDayPress = jest.fn();
+      const { getByTestId } = await render(
+        <DayRail days={days} selectedDayId={null} onDayPress={onDayPress} onEditDate={jest.fn()} />,
+      );
+
+      await fireEvent.press(getByTestId("day-date-day-1"));
+
+      expect(onDayPress).not.toHaveBeenCalled();
+    });
+
+    it("still selects the day from the rest of its card", async () => {
+      const onDayPress = jest.fn();
+      const { getByText } = await render(
+        <DayRail days={days} selectedDayId={null} onDayPress={onDayPress} onEditDate={jest.fn()} />,
+      );
+
+      await fireEvent.press(getByText("Day 2"));
+
+      expect(onDayPress).toHaveBeenCalledWith("day-2");
+    });
+  });
+
+  it("shows plain dates, with no way to edit them, when it is not told they can be", async () => {
+    const { queryByTestId, queryByText } = await render(
+      <DayRail days={days} selectedDayId="day-1" onDayPress={jest.fn()} />,
+    );
+
+    expect(queryByTestId("day-date-day-1")).toBeNull();
+    expect(queryByText("Add date")).toBeNull();
+  });
+
   it("renders nothing when there are no days", async () => {
     const { queryByText, toJSON } = await render(
       <DayRail days={[]} selectedDayId={null} onDayPress={jest.fn()} />,

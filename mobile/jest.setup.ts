@@ -48,6 +48,13 @@ jest.mock("expo-router/drawer", () => ({
   DrawerToggleButton: () => null,
 }));
 
+// @expo/ui's date dialog is native Compose, which jest has no binding for. Every test gets a
+// stand-in a test can drive (test-utils/mock-date-dialog.tsx); no screen test needs the real one.
+jest.mock("@expo/ui/community/datetime-picker", () =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require("./test-utils/mock-date-dialog"),
+);
+
 // react-native-gesture-handler's own package (used directly since M9l WP4's
 // ScrollView, and already a transitive dependency via reanimated) ships this exact
 // setup file for RN Testing Library: without it, importing its `GestureComponents`

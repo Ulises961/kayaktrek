@@ -136,6 +136,12 @@ export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
   return res.json() as Promise<T>
 }
 
+export async function apiPut<T>(path: string, body: unknown): Promise<T> {
+  const res = await apiFetch(path, { method: "PUT", body: JSON.stringify(body) })
+  if (!res.ok) throw await apiError("PUT", path, res)
+  return res.json() as Promise<T>
+}
+
 export async function apiDelete(path: string): Promise<void> {
   const res = await apiFetch(path, { method: "DELETE" })
   if (!res.ok) throw await apiError("DELETE", path, res)

@@ -1,16 +1,18 @@
-import { HeartPulse, Phone, Sailboat, UserRound } from "lucide-react-native"
+import { HeartPulse, PencilIcon, Phone, Sailboat, UserRound } from "lucide-react-native"
 import { Link, Stack as RouterStack, useLocalSearchParams } from "expo-router"
 import { useCallback, useEffect, useState } from "react"
 import { ActivityIndicator, ScrollView } from "react-native"
+import { ZodError } from "zod"
 
-import type { Logistics } from "@shared/dtos/logistics"
-import { TRIP_STATE_LABELS, type TripState } from "@shared/dtos/trip"
-import { lightTokens } from "@shared/tokens"
+import type { Logistics, LogisticsFields } from "@shared/dtos/logistics"
+import { TRIP_STATE, TRIP_STATE_LABELS, type TripState } from "@shared/dtos/trip"
+import { lightTokens, palette } from "@shared/tokens"
 import { formatPaddlerName, formatVesselLength } from "@shared/user/format"
 
 import { Badge } from "@mobile/components/ui/badge"
 import { Button } from "@mobile/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@mobile/components/ui/card"
+import { ShoreContactForm } from "@mobile/components/trips/shore-contact-form"
 import { Row, Screen, Stack } from "@mobile/components/ui/layout"
 import { OfflineNotice } from "@mobile/components/ui/offline-notice"
 import { Text } from "@mobile/components/ui/text"
@@ -20,7 +22,7 @@ import { loadTripListCache } from "@mobile/lib/db/trip-list-cache"
 import { getSession } from "@mobile/lib/auth/session"
 import { useQueuedChanges } from "@mobile/lib/network/queued-changes"
 import { applyPendingFloatPlan } from "@mobile/lib/trips/pending-float-plan"
-import { getLogistics, getTrip } from "@mobile/lib/trips/actions"
+import { getLogistics, getTrip, saveShoreContact } from "@mobile/lib/trips/actions"
 
 // The fields this screen actually renders off a crew member — both the live
 // Trip DTO's `travellers` (TripMember[]) and the offline cache's
@@ -54,6 +56,9 @@ export default function FloatPlanScreen() {
   const [isOffline, setIsOffline] = useState(false)
   const [cachedAt, setCachedAt] = useState<string | null>(null)
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
+  const [editingContact, setEditingContact] = useState(false)
+  const [savingContact, setSavingContact] = useState(false)
+  const [contactError, setContactError] = useState<string | null>(null)
   const { pending } = useQueuedChanges()
 
   useEffect(() => {
@@ -122,6 +127,30 @@ export default function FloatPlanScreen() {
     return 0
   })
 
+  // The shore contact is the leader's, while the trip can still change; the server refuses it
+  // for anyone else and for a finished trip, and does it only with a connection.
+  const isLeader = crew.some((member) => member.role === "leader" && member.user.id === currentUserId)
+  const canEditContact =
+    isLeader && !isOffline && (state === TRIP_STATE.BUILDING || state === TRIP_STATE.HAPPENING)
+
+  async function saveContact(fields: LogisticsFields) {
+    setSavingContact(true)
+    setContactError(null)
+    try {
+      await saveShoreContact(id, fields)
+      await load()
+      setEditingContact(false)
+    } catch (err) {
+      if (err instanceof ZodError) {
+        setContactError(err.issues[0]?.message ?? "Check the shore contact's details.")
+      } else {
+        setContactError(err instanceof Error ? err.message : "Couldn't save the shore contact.")
+      }
+    } finally {
+      setSavingContact(false)
+    }
+  }
+
   return (
     <Screen edges={["bottom"]}>
       <RouterStack.Screen options={{ title: "Float plan" }} />
@@ -131,10 +160,33 @@ export default function FloatPlanScreen() {
         <OfflineNotice visible={isOffline} cachedAt={cachedAt} onRetry={() => void load()} />
         <Card>
           <CardHeader>
-            <CardTitle>Shore contact</CardTitle>
+            <Row className="items-center justify-between">
+              <CardTitle>Shore contact</CardTitle>
+              {canEditContact && !editingContact && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onPress={() => setEditingContact(true)}
+                  accessibilityLabel="Edit shore contact"
+                  icon={<PencilIcon size={16} color={palette.ocean700} />}
+                  testID="edit-shore-contact"
+                />
+              )}
+            </Row>
           </CardHeader>
           <CardContent>
-            {isOffline ? (
+            {editingContact ? (
+              <ShoreContactForm
+                initial={logistics}
+                submitting={savingContact}
+                error={contactError}
+                onSubmit={(fields) => void saveContact(fields)}
+                onCancel={() => {
+                  setEditingContact(false)
+                  setContactError(null)
+                }}
+              />
+            ) : isOffline ? (
               <Text className="text-sm text-muted-foreground">Shore contact needs a connection.</Text>
             ) : logistics?.shoreContactName ? (
               <Stack className="gap-1">

@@ -33,6 +33,7 @@ import { lightTokens, palette } from "@shared/tokens";
 
 import { CrewPositionMarkers } from "@mobile/components/live/crew-position-markers";
 import { AddPointTooltip } from "@mobile/components/trips/add-point-tooltip";
+import { DayDateEditor } from "@mobile/components/trips/day-date-editor";
 import { DayRail } from "@mobile/components/trips/day-rail";
 import { collapsedSheetHeight, ItinerarySheet } from "@mobile/components/trips/itinerary-sheet";
 import { MapEditControl } from "@mobile/components/trips/map-edit-control";
@@ -54,6 +55,7 @@ import { pullRoute } from "@mobile/lib/db/route-sync";
 import { loadCachedTripState } from "@mobile/lib/db/trip-list-cache";
 import { isTripLeader } from "@mobile/lib/db/trip-role";
 import { useTripChanges } from "@mobile/lib/live/use-trip-changes";
+import { useTripHeaderData } from "@mobile/lib/trips/trip-header-context";
 import { buildDayColoredRoute } from "@mobile/lib/itinerary/day-route";
 import { distanceToPredecessorNm } from "@mobile/lib/itinerary/draft-point";
 import { withLiveImages } from "@mobile/lib/itinerary/live-images";
@@ -84,6 +86,9 @@ type ScreenTrip = {
   isHappening?: boolean;
   // Same: only a live read carries it. Offline, the trip-list cache answers (`cachedTripState`).
   state?: string | null;
+  // Same: the days' dates are edited against the trip's own, which only a live read has.
+  dateFrom?: string | null;
+  dateTo?: string | null;
 };
 
 // Same fallback web's builder uses (map-builder.tsx) when the itinerary has never
@@ -133,6 +138,9 @@ export default function TripMapScreen() {
   // to edit mode (see canEditRoute). `editing` is what was asked for; `isEditing` below is what is
   // allowed, and the only one the gestures read.
   const [editing, setEditing] = useState(false);
+  // M43 WP3: the day whose date is being chosen in the calendar dialog, if any.
+  const [dateEditDayId, setDateEditDayId] = useState<string | null>(null);
+  const { reload: reloadTripHeader } = useTripHeaderData();
   const [cachedTripState, setCachedTripState] = useState<string | null>(null);
   const [inConflict, setInConflict] = useState(false);
   const [draftPoint, setDraftPoint] = useState<DraftPoint | null>(null);
@@ -237,6 +245,8 @@ export default function TripMapScreen() {
         avgSpeedKnots: t.itinerary?.avgSpeedKnots ?? DEFAULT_AVG_SPEED_KNOTS,
         isHappening: t.state === TRIP_STATE.HAPPENING,
         state: t.state ?? null,
+        dateFrom: t.dateFrom ?? null,
+        dateTo: t.dateTo ?? null,
       });
       setIsOffline(false);
       setCachedAt(null);
@@ -727,10 +737,24 @@ export default function TripMapScreen() {
           </Pressable>
         )}
 
+        {/* Dating a day is the server's (no queue behind it), so only with a connection. */}
         <DayRail
           days={days}
           selectedDayId={selectedDayId}
           onDayPress={handleDayPress}
+          onEditDate={isEditing && !isOffline ? setDateEditDayId : undefined}
+        />
+        <DayDateEditor
+          tripId={id}
+          days={days}
+          dayId={dateEditDayId}
+          tripDateFrom={trip.dateFrom ?? null}
+          tripDateTo={trip.dateTo ?? null}
+          onClose={() => setDateEditDayId(null)}
+          onSaved={() => {
+            void reload();
+            void reloadTripHeader();
+          }}
         />
 
         <View

@@ -1,8 +1,13 @@
 import { z } from "zod"
 import { TRIP_STATE, TripFieldsSchema, TripSchema, type Trip, type TripFields } from "@shared/dtos/trip"
-import { LogisticsSchema, type Logistics } from "@shared/dtos/logistics"
+import {
+  LogisticsFieldsSchema,
+  LogisticsSchema,
+  type Logistics,
+  type LogisticsFields,
+} from "@shared/dtos/logistics"
 
-import { apiDelete, apiGet, apiPost } from "../api/client"
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "../api/client"
 import { getSession } from "../auth/session"
 
 const TripsPageSchema = z.object({
@@ -43,6 +48,34 @@ export async function createTrip(fields: TripFields): Promise<string> {
   const body = TripFieldsSchema.parse(fields)
   const created = await apiPost<{ id: string }>("/api/trip/create", body)
   return created.id
+}
+
+// PATCH /api/v1/trip/<id> — the leader's edit of the trip's own details (M43 WP3). Online-only:
+// the offline queue takes only an extension while happening (mutation_queue_service). Only the
+// fields given are sent, and the server checks an end against the stored start when only one
+// of them travels. Web's own schema checks the rest before the request leaves.
+export async function updateTrip(tripId: string, fields: TripFields): Promise<Trip> {
+  const body = TripFieldsSchema.parse(fields)
+  const raw = await apiPatch<unknown>(`/api/trip/${tripId}`, body)
+  return TripSchema.parse(raw)
+}
+
+// PATCH /api/v1/day/<id> — dates one paddling day (M43 WP3). The server accepts any date, so
+// the picker's bounds (lib/trips/day-date-bounds.ts) are what keep the days in order.
+export async function updateDayDate(dayId: string, date: string): Promise<void> {
+  await apiPatch(`/api/day/${dayId}`, { date })
+}
+
+// PUT /api/v1/logistics/<trip> — the shore contact, which only the leader may write. The route
+// upserts the keys it is sent, so sending just these four leaves the shuttle fields as they
+// were. Online-only, as web's float plan form is. A blank field goes as null: that is how the
+// server clears one, and its email field refuses an empty string.
+export async function saveShoreContact(tripId: string, fields: LogisticsFields): Promise<Logistics> {
+  const body = Object.fromEntries(
+    Object.entries(LogisticsFieldsSchema.parse(fields)).map(([key, value]) => [key, value === "" ? null : value]),
+  )
+  const raw = await apiPut<unknown>(`/api/logistics/${tripId}`, body)
+  return LogisticsSchema.parse(raw)
 }
 
 // POST /api/v1/trip/<id>/state — the leader's forward-only transition, online-only on

@@ -9,6 +9,17 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((new Date(to).getTime() - new Date(from).getTime()) / msPerDay) + 1
 }
 
+// What a trip's end date becomes when its start is moved: kept when it is still on or after the
+// new start, cleared ("") when the start has passed it. Postponing a trip moves the start past
+// the old end and then chooses the end again; the server refuses a start after the stored end,
+// so the forms never send that pair.
+export function endDateAfterStartChange(
+  newStart: string,
+  currentEnd: string | null | undefined,
+): string {
+  return currentEnd && currentEnd >= newStart ? currentEnd : ""
+}
+
 // Canonical date-range formatter (M12 §C/§10.1). Nullable inputs cover the
 // "only one date set yet" and "no dates yet" states
 export function formatDateRange(
