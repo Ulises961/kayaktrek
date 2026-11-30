@@ -28,6 +28,8 @@ from sqlalchemy.exc import NoResultFound
 from Api.database import db
 from Models.itinerary import Itinerary
 from Models.point import Point, PointType
+from Models.trip import Trip
+from Services.Utils.trip_dates import fill_missing_trip_dates
 from Services.Utils.point_ordering import assign_order_keys, bump_route_version, chain_from_order_keys, walk_linked_list
 
 logger = logging.getLogger(__name__)
@@ -132,6 +134,12 @@ class RouteSyncService:
             if "date" in day_data:
                 value = day_data["date"]
                 day.date = _date.fromisoformat(value) if isinstance(value, str) else value
+
+        # A push comes from a phone that was offline, so it is never refused over a date: it
+        # may only give a trip that has none the dates the itinerary now carries.
+        trip = db.session.get(Trip, itinerary.trip_id) if itinerary.trip_id else None
+        if trip:
+            fill_missing_trip_dates(trip)
 
         submitted_point_ids = {str(p["id"]) for p in points}
         for existing_point_id, existing_point in existing_points.items():

@@ -1,7 +1,7 @@
 "use client"
 
 import { useTransition } from "react"
-import { useForm, Controller } from "react-hook-form"
+import { useForm, useWatch, Controller } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { updateTrip } from "@/lib/trips/actions"
 import { DIFFICULTIES, DIFFICULTY_LABELS } from "@/lib/dtos/difficulty"
@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { DatePicker } from "@/components/common/date-picker"
+import { endDateAfterStartChange } from "@/lib/trips/format"
 
 interface EditTripFormProps {
   trip: Trip
@@ -25,6 +26,8 @@ export function EditTripForm({ trip, onSuccess, onCancel }: EditTripFormProps) {
     register,
     handleSubmit,
     setError,
+    setValue,
+    getValues,
     control,
     formState: { errors },
   } = useForm<TripFields>({
@@ -38,7 +41,15 @@ export function EditTripForm({ trip, onSuccess, onCancel }: EditTripFormProps) {
     },
   })
 
+  const dateFrom = useWatch({ control, name: "dateFrom" })
+
   const onSubmit = handleSubmit((data) => {
+    // A trip that had an end and has lost it to a later start must be given its new one: sending
+    // the start alone would be checked against the old end and refused.
+    if (trip.dateTo && !data.dateTo) {
+      setError("dateTo", { message: "Choose the new end date." })
+      return
+    }
     startTransition(async () => {
       const result = await updateTrip(trip.id!, {
         destination: data.destination?.trim() || undefined,
@@ -85,7 +96,14 @@ export function EditTripForm({ trip, onSuccess, onCancel }: EditTripFormProps) {
             name="dateFrom"
             control={control}
             render={({ field }) => (
-              <DatePicker value={field.value} onChange={field.onChange} disabled={isPending} />
+              <DatePicker
+                value={field.value}
+                onChange={(date) => {
+                  field.onChange(date)
+                  setValue("dateTo", endDateAfterStartChange(date, getValues("dateTo")))
+                }}
+                disabled={isPending}
+              />
             )}
           />
         </div>
@@ -95,9 +113,15 @@ export function EditTripForm({ trip, onSuccess, onCancel }: EditTripFormProps) {
             name="dateTo"
             control={control}
             render={({ field }) => (
-              <DatePicker value={field.value} onChange={field.onChange} disabled={isPending} />
+              <DatePicker
+                value={field.value}
+                onChange={field.onChange}
+                disabled={isPending}
+                minDate={dateFrom || undefined}
+              />
             )}
           />
+          {errors.dateTo && <p className="text-destructive text-xs">{errors.dateTo.message}</p>}
         </div>
       </div>
 

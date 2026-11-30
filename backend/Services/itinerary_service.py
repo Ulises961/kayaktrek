@@ -2,6 +2,7 @@
 import logging
 import math
 import secrets
+from datetime import date
 from typing import Dict, List, Optional, Set, Tuple
 from uuid import UUID
 
@@ -27,6 +28,7 @@ from Services.Utils.rdp import rdp_simplify
 from Services.Utils.route_distance import compute_day_miles, compute_total_miles
 from Services.Utils.seasons import VALID_SEASONS, season_months, season_of
 from Services.Utils.text_sanitizer import sanitize_text
+from Services.Utils.trip_dates import fill_missing_trip_dates, require_within_trip
 
 logger = logging.getLogger(__name__)
 
@@ -777,6 +779,7 @@ class ItineraryService:
         point_updates: [{ id, type?, name? }]
         """
         itinerary = ItineraryService.get_itinerary_by_id(itinerary_id)
+        trip = db.session.get(Trip, itinerary.trip_id) if itinerary.trip_id else None
 
         all_points: List[Point] = [p for day in itinerary.days for p in (day.points or [])]
         # Also collect points whose day was deleted (day_id = NULL) by chasing
@@ -842,7 +845,14 @@ class ItineraryService:
             boundary_day.start_point_id = UUID(start_pid)
             boundary_day.end_point_id = UUID(end_pid)
             if boundary.get("date"):
-                boundary_day.date = boundary["date"]
+                boundary_date = boundary["date"]
+                if isinstance(boundary_date, str):
+                    boundary_date = date.fromisoformat(boundary_date)
+                # The builder resends every day's date on each save, so one a day already
+                # carries is let through even if the trip no longer covers it.
+                if trip and boundary_date != boundary_day.date:
+                    require_within_trip(trip, boundary_date)
+                boundary_day.date = boundary_date
 
             new_boundary_ids.add(start_pid)
             new_boundary_ids.add(end_pid)
@@ -873,6 +883,9 @@ class ItineraryService:
                     point.type = PointType(upd["type"])
                 if "name" in upd and upd["name"] is not None:
                     point.name = sanitize_text(upd["name"])
+
+        if trip:
+            fill_missing_trip_dates(trip)
 
         bump_route_version(itinerary)
         db.session.commit()

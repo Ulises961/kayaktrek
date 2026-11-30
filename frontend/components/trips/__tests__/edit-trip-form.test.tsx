@@ -48,6 +48,68 @@ describe("EditTripForm — difficulty field", () => {
   })
 })
 
+// Postponing a trip means moving the start past the old end and choosing the end again. The
+// server refuses a start after the stored end, so the form never sends that: it clears the end
+// the moment the start passes it and asks for the new one.
+describe("EditTripForm — moving the start past the end", () => {
+  async function moveStartTo(dayLabel: RegExp) {
+    await userEvent.click(screen.getByRole("button", { name: /1 jul 2026/i }))
+    await userEvent.click(screen.getByRole("button", { name: dayLabel }))
+  }
+
+  it("clears the end date, and shows it as unset", async () => {
+    render(<EditTripForm trip={TRIP} onSuccess={noop} onCancel={noop} />)
+
+    await moveStartTo(/July 20th,/)
+
+    expect(screen.queryByRole("button", { name: /5 jul 2026/i })).toBeNull()
+    expect(screen.getByRole("button", { name: /pick a date/i })).toBeInTheDocument()
+  })
+
+  it("does not save until the new end is chosen, and says why", async () => {
+    render(<EditTripForm trip={TRIP} onSuccess={noop} onCancel={noop} />)
+    await moveStartTo(/July 20th,/)
+
+    await userEvent.click(screen.getByRole("button", { name: /save changes/i }))
+
+    expect(await screen.findByText("Choose the new end date.")).toBeInTheDocument()
+    expect(mockUpdateTrip).not.toHaveBeenCalled()
+  })
+
+  it("saves both dates once the end is chosen, and the end cannot precede the start", async () => {
+    mockUpdateTrip.mockResolvedValue({ success: true })
+    render(<EditTripForm trip={TRIP} onSuccess={noop} onCancel={noop} />)
+    await moveStartTo(/July 20th,/)
+
+    await userEvent.click(screen.getByRole("button", { name: /pick a date/i }))
+    expect(screen.getByRole("button", { name: /July 19th,/ })).toBeDisabled()
+    await userEvent.click(screen.getByRole("button", { name: /July 24th,/ }))
+    await userEvent.click(screen.getByRole("button", { name: /save changes/i }))
+
+    await vi.waitFor(() =>
+      expect(mockUpdateTrip).toHaveBeenCalledWith(
+        TRIP.id,
+        expect.objectContaining({ dateFrom: "2026-07-20", dateTo: "2026-07-24" }),
+      ),
+    )
+  })
+
+  it("keeps the end when the start moves but stays before it", async () => {
+    mockUpdateTrip.mockResolvedValue({ success: true })
+    render(<EditTripForm trip={TRIP} onSuccess={noop} onCancel={noop} />)
+
+    await moveStartTo(/July 3rd,/)
+    await userEvent.click(screen.getByRole("button", { name: /save changes/i }))
+
+    await vi.waitFor(() =>
+      expect(mockUpdateTrip).toHaveBeenCalledWith(
+        TRIP.id,
+        expect.objectContaining({ dateFrom: "2026-07-03", dateTo: "2026-07-05" }),
+      ),
+    )
+  })
+})
+
 describe("EditTripForm — dialog callbacks", () => {
   it("calls onSuccess after a successful save", async () => {
     mockUpdateTrip.mockResolvedValue({ success: true })
