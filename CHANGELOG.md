@@ -40,6 +40,9 @@ A version here means a git tag, which is the only thing that publishes images â€
 - **A crew position that has not refreshed for ten minutes is drawn by shape, not by fading.** It
   keeps its size and ring but turns hollow with a dashed outline, and its age stays on show, so it
   no longer disappears into a busy chart.
+- **Routine dependency updates.** The backend moves to Logfire 6 for tracing, with newer Redis,
+  S3 and Open-Meteo client libraries; the web app takes the latest form, icon and React type
+  packages. Nothing about how the app behaves changes.
 
 ### Fixed
 
