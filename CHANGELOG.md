@@ -7,6 +7,68 @@ All notable changes to this project are documented here. The format is based on
 A version here means a git tag, which is the only thing that publishes images — see
 `DEPLOY.md`. Tagging does not deploy; deploying is a separate manual step.
 
+## [1.7.0] - 2026-11-30
+
+### Added
+
+- **The bell tells you when someone answers.** A friend request or trip invitation you send now
+  shows up for the other person within about ten seconds, with the app open, instead of waiting
+  for them to move to another page. When they accept, you get a line in your own bell ("1 buddy
+  request accepted") that counts towards the badge and clears when you open it. Declining tells
+  nobody.
+- **Share a trip's story from the trip's `•••` menu.** The unlisted day-by-day page used to be
+  reachable only from a list nothing linked to. Opening the dialog no longer creates a public link
+  by itself: with no link yet it offers **Create link**, so making a story public is always a
+  decision.
+- **Watch the crew in Navigate without sharing your own position.** Navigate opens straight away
+  and shows where the group is. A **Share my position** switch in the Navigate bar starts sharing
+  after the consent dialog, and **Stop sharing** ends it. Leaving Navigate stops sharing, and the
+  next visit starts watch-only again, so consent never carries over unnoticed.
+
+### Changed
+
+- **A trip's dates are the authority, and its itinerary's days follow them.**
+  - A trip with no dates takes them from its itinerary once the first and last paddling days are
+    both dated. Dates a trip already has are never overwritten.
+  - Changing the trip's dates so that a dated day falls outside them clears the dates of every
+    day, so the itinerary is dated again against the new dates. This is how a trip is postponed.
+    Widening the trip, or any change that still covers every day, leaves the days alone.
+  - A day can no longer be dated outside the trip's dates; extend the trip first.
+  - When you move a trip's start past its end, in the new-trip dialog or the edit form, the end
+    clears instead of leaving two dates that cross, and the edit form asks for the new end before
+    it saves.
+- **A crew position that has not refreshed for ten minutes is drawn by shape, not by fading.** It
+  keeps its size and ring but turns hollow with a dashed outline, and its age stays on show, so it
+  no longer disappears into a busy chart.
+
+### Fixed
+
+- **The itinerary builder no longer says someone else changed the route when you did.** Dropping
+  points raised "Someone else changed this route while you were editing", because your own saves
+  came back through the live update and were mistaken for a crewmate's. A real change by someone
+  else still warns.
+- **The Paddlers page follows a request being accepted.** After the other person accepted, the
+  search result for them still said Pending and still offered Block, though they were already a
+  buddy.
+- **The float plan's shore-contact notice is readable in both themes.** Its label and icon used a
+  surface colour as a text colour, which was close to invisible.
+
+### Deploy notes
+
+- **One migration, `a5e5f13c9447`**, adds the `notification` table behind the accepted-request
+  lines in the bell. It is additive: a new table and nothing changed on an existing one, so old
+  and new code can run against it while the deploy swaps.
+- Three new endpoints, none of which touches existing data: `GET /api/v1/pending-requests/summary`
+  and `POST /api/v1/pending-requests/notifications/read` (the bell), and
+  `POST /api/v1/live/trip/<id>/positions` (batch upload of position fixes, for the mobile app).
+- `PATCH /api/v1/day/<id>` now answers 400 for a date outside the trip's dates. Days already dated
+  outside them are left as they are, and saving the same date again is still accepted.
+- **The mobile app is not part of this release** (it is not published). Its trip page, with the
+  trip's actions on a Details tab and the leader's editing of the trip, the shore contact and each
+  day's date, creating and starting a trip, and the offline position buffer, ride along in the
+  repository only.
+- No new environment variable and no forced logout.
+
 ## [1.6.2] - 2026-11-25
 
 A security and dependency release. No feature changes.
