@@ -68,9 +68,12 @@ export async function updateDayDate(dayId: string, date: string): Promise<void> 
 
 // PUT /api/v1/logistics/<trip> — the shore contact, which only the leader may write. The route
 // upserts the keys it is sent, so sending just these four leaves the shuttle fields as they
-// were. Online-only, as web's float plan form is.
+// were. Online-only, as web's float plan form is. A blank field goes as null: that is how the
+// server clears one, and its email field refuses an empty string.
 export async function saveShoreContact(tripId: string, fields: LogisticsFields): Promise<Logistics> {
-  const body = LogisticsFieldsSchema.parse(fields)
+  const body = Object.fromEntries(
+    Object.entries(LogisticsFieldsSchema.parse(fields)).map(([key, value]) => [key, value === "" ? null : value]),
+  )
   const raw = await apiPut<unknown>(`/api/logistics/${tripId}`, body)
   return LogisticsSchema.parse(raw)
 }

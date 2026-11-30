@@ -81,6 +81,22 @@ describe("saveShoreContact", () => {
     })
   })
 
+  it("sends a blank field as null, which the server clears, rather than an empty email it would refuse", async () => {
+    mockApiPut.mockResolvedValue({})
+    await saveShoreContact("trip-1", {
+      shoreContactName: "Ana",
+      shoreContactEmail: "",
+      shoreContactPhone: "",
+      shoreContactRelationship: "",
+    })
+    expect(mockApiPut).toHaveBeenCalledWith("/api/logistics/trip-1", {
+      shoreContactName: "Ana",
+      shoreContactEmail: null,
+      shoreContactPhone: null,
+      shoreContactRelationship: null,
+    })
+  })
+
   it("refuses a malformed email before it reaches the server", async () => {
     await expect(saveShoreContact("trip-1", { shoreContactEmail: "ana@" })).rejects.toThrow(
       "Enter a valid email address.",
