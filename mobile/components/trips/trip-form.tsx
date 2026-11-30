@@ -1,6 +1,7 @@
 import { useState } from "react"
 
 import type { TripFields } from "@shared/dtos/trip"
+import { endDateAfterStartChange } from "@shared/trips/format"
 import { todayIso } from "@shared/utils/date"
 
 import { Button } from "../ui/button"
@@ -64,20 +65,33 @@ export function TripForm({
   onCancel?: () => void
 }) {
   const [values, setValues] = useState<TripFormValues>(() => toValues(initial))
+  const [missingEnd, setMissingEnd] = useState(false)
   const editing = initial !== undefined
 
   function set<K extends keyof TripFormValues>(key: K, value: TripFormValues[K]) {
     setValues((prev) => ({ ...prev, [key]: value }))
   }
 
-  // Moving the start past the end carries the end with it: two dates that cross would only be
-  // refused on save, with a message about a field the person did not just touch.
+  // Moving the start past the end clears the end: postponing a trip moves the start first and
+  // then chooses the end again, and the server refuses a start after the stored end.
   function setStart(iso: string) {
     setValues((prev) => ({
       ...prev,
       dateFrom: iso,
-      dateTo: prev.dateTo && prev.dateTo < iso ? iso : prev.dateTo,
+      dateTo: endDateAfterStartChange(iso, prev.dateTo) || null,
     }))
+    setMissingEnd(false)
+  }
+
+  function submit() {
+    // A trip that had an end and has lost it to a later start must be given its new one:
+    // sending the start alone would be checked against the old end and refused.
+    if (initial?.dateTo && !values.dateTo) {
+      setMissingEnd(true)
+      return
+    }
+    setMissingEnd(false)
+    onSubmit(toTripFields(values, editing))
   }
 
   return (
@@ -106,7 +120,10 @@ export function TripForm({
         <Label>End date</Label>
         <DateField
           value={values.dateTo}
-          onChange={(iso) => set("dateTo", iso)}
+          onChange={(iso) => {
+            set("dateTo", iso)
+            setMissingEnd(false)
+          }}
           min={values.dateFrom ?? (editing ? undefined : todayIso())}
           placeholder="Choose an end date"
           testID="trip-form-date-to"
@@ -124,9 +141,9 @@ export function TripForm({
           className="h-24 py-2"
         />
       </Stack>
-      {error && (
+      {(missingEnd || error) && (
         <Text className="text-sm text-destructive" testID="trip-form-error">
-          {error}
+          {missingEnd ? "Choose the new end date." : error}
         </Text>
       )}
       <Row className="gap-2">
@@ -139,7 +156,7 @@ export function TripForm({
           variant="cta"
           className="flex-1"
           disabled={submitting}
-          onPress={() => onSubmit(toTripFields(values, editing))}
+          onPress={submit}
           testID="trip-form-submit"
         >
           {submitting ? "Saving…" : submitLabel}

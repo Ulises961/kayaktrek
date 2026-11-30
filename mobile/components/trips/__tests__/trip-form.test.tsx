@@ -65,7 +65,19 @@ describe("TripForm, editing a trip", () => {
     expect(shown(DIALOG_ID.min)).toBe("none")
   })
 
-  it("carries the end along when the start is moved past it, so the dates never cross", async () => {
+  // Postponing a trip moves the start past the old end and then chooses the end again; the
+  // server refuses a start after the stored end, so the form never sends that pair.
+  it("clears the end when the start is moved past it", async () => {
+    await renderForm({ initial: trip })
+    await fireEvent.press(screen.getByTestId("trip-form-date-from"))
+    willPick("2026-12-09")
+    await fireEvent.press(screen.getByTestId(DIALOG_ID.pick))
+
+    expect(screen.queryByText("5 Dec 2026")).toBeNull()
+    expect(screen.getByText("Choose an end date")).toBeTruthy()
+  })
+
+  it("does not save until the new end is chosen, and says why", async () => {
     const { onSubmit } = await renderForm({ initial: trip })
     await fireEvent.press(screen.getByTestId("trip-form-date-from"))
     willPick("2026-12-09")
@@ -73,7 +85,23 @@ describe("TripForm, editing a trip", () => {
 
     await fireEvent.press(screen.getByTestId("trip-form-submit"))
 
-    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ dateFrom: "2026-12-09", dateTo: "2026-12-09" }))
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(screen.getByTestId("trip-form-error").props.children).toBe("Choose the new end date.")
+  })
+
+  it("saves both dates once the new end is chosen, which cannot precede the new start", async () => {
+    const { onSubmit } = await renderForm({ initial: trip })
+    await fireEvent.press(screen.getByTestId("trip-form-date-from"))
+    willPick("2026-12-09")
+    await fireEvent.press(screen.getByTestId(DIALOG_ID.pick))
+
+    await fireEvent.press(screen.getByTestId("trip-form-date-to"))
+    expect(shown(DIALOG_ID.min)).toBe("2026-12-09T00:00:00.000Z")
+    willPick("2026-12-13")
+    await fireEvent.press(screen.getByTestId(DIALOG_ID.pick))
+    await fireEvent.press(screen.getByTestId("trip-form-submit"))
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ dateFrom: "2026-12-09", dateTo: "2026-12-13" }))
   })
 
   it("keeps the end where it is when the start moves but stays before it", async () => {
