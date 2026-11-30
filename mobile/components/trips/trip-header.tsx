@@ -71,7 +71,9 @@ export function TripHeader({ tripId, trip, today, compact, isLeader, onBack }: T
         <Text className="min-w-0 flex-1 text-lg font-semibold" numberOfLines={1}>
           {trip.destination ?? "Untitled trip"}
         </Text>
-        {trip.state && <StateBadge state={trip.state} className="mr-1 shrink-0" />}
+        {/* self-center: the badge's own base style is self-start, which beats this row's
+            items-center and left it riding the top of the 44px row beside a centred title. */}
+        {trip.state && <StateBadge state={trip.state} className="mr-1 shrink-0 self-center" />}
       </Row>
 
       {!compact && (
