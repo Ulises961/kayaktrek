@@ -49,6 +49,23 @@ describe("ShoreContactForm", () => {
     })
   })
 
+  it("sends what is typed into each field when there was no contact", async () => {
+    const { onSubmit } = await renderForm({ initial: null })
+
+    await fireEvent.changeText(screen.getByPlaceholderText("Name"), "Jo Shore")
+    await fireEvent.changeText(screen.getByPlaceholderText("Phone"), "555 0100")
+    await fireEvent.changeText(screen.getByPlaceholderText("Email"), "jo@example.com")
+    await fireEvent.changeText(screen.getByPlaceholderText("Partner, family, friend…"), "Friend")
+    await fireEvent.press(screen.getByTestId("shore-contact-submit"))
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      shoreContactName: "Jo Shore",
+      shoreContactPhone: "555 0100",
+      shoreContactEmail: "jo@example.com",
+      shoreContactRelationship: "Friend",
+    })
+  })
+
   it("sends an emptied field as empty so the contact's detail can be removed", async () => {
     const { onSubmit } = await renderForm()
 

@@ -17,6 +17,7 @@ from Resources.itinerary_resource import ITINERARY_ENDPOINT
 from Resources.mobile_sync_resource import MOBILE_SYNC_ENDPOINT
 from Resources.point_resource import POINT_ENDPOINT
 from Resources.trip_resource import TRIP_ENDPOINT
+from Services.Utils.trip_dates import fill_missing_trip_dates
 
 
 def _iso(offset_days: int) -> str:
@@ -172,6 +173,30 @@ def test_a_route_pushed_from_a_phone_gives_the_trip_its_dates(client, auth_heade
 
     assert resp.status_code == 200
     assert _trip_dates(client, auth_headers, trip_id) == (_iso(0), _iso(2))
+
+
+def test_a_trip_with_no_itinerary_has_nothing_to_give_its_dates():
+    trip = Trip()
+
+    fill_missing_trip_dates(trip)
+
+    assert (trip.date_from, trip.date_to) == (None, None)
+
+
+def test_moving_a_days_boundary_points_still_moves_the_route_version(client, auth_headers):
+    # Dating a day shares PATCH /day with moving its boundary points; the date handling must not
+    # have swallowed the route-version bump that a boundary change owes a phone's next push.
+    _, itinerary_id = _trip_with_undated_days(client, auth_headers, count=1)
+    itinerary = client.get(f"{ITINERARY_ENDPOINT}/{itinerary_id}", headers=auth_headers).json
+    day0_id = next(day["id"] for day in itinerary["days"] if day["dayNumber"] == 0)
+    point = client.post(f"{POINT_ENDPOINT}/create", headers=auth_headers, json={"dayId": day0_id, "type": "stop"}).json
+    day = _numbered_days(client, auth_headers, itinerary_id)[0]
+    before = client.get(f"{ITINERARY_ENDPOINT}/{itinerary_id}", headers=auth_headers).json["routeVersion"]
+
+    resp = client.patch(f"{DAY_ENDPOINT}/{day['id']}", headers=auth_headers, json={"startPointId": point["id"]})
+
+    assert resp.status_code == 200
+    assert client.get(f"{ITINERARY_ENDPOINT}/{itinerary_id}", headers=auth_headers).json["routeVersion"] > before
 
 
 # ── a day cannot be dated outside the trip it belongs to ────────────────────

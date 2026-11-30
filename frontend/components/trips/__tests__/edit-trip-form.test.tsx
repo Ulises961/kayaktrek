@@ -94,6 +94,16 @@ describe("EditTripForm — moving the start past the end", () => {
     )
   })
 
+  it("does not ask for an end the trip never had", async () => {
+    mockUpdateTrip.mockResolvedValue({ success: true })
+    render(<EditTripForm trip={{ ...TRIP, dateTo: null }} onSuccess={noop} onCancel={noop} />)
+
+    await userEvent.click(screen.getByRole("button", { name: /save changes/i }))
+
+    await vi.waitFor(() => expect(mockUpdateTrip).toHaveBeenCalled())
+    expect(screen.queryByText("Choose the new end date.")).toBeNull()
+  })
+
   it("keeps the end when the start moves but stays before it", async () => {
     mockUpdateTrip.mockResolvedValue({ success: true })
     render(<EditTripForm trip={TRIP} onSuccess={noop} onCancel={noop} />)
