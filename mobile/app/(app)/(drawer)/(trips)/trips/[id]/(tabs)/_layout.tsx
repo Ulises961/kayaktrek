@@ -24,7 +24,12 @@ export default function TripTabsLayout() {
           <TripTabBar
             tripId={id}
             state={state}
-            navigation={{ navigate: (routeName) => navigation.navigate(routeName) }}
+            // The id rides along because a tab opened by name has no URL to take it from, and
+            // `merge` keeps whatever else the section already holds (the itinerary's flags).
+            navigation={{
+              navigate: (routeName, params) =>
+                navigation.navigate({ name: routeName, params, merge: true }),
+            }}
           />
         )}
       />

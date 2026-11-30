@@ -91,6 +91,19 @@ describe("TripTabBar", () => {
     ])
   })
 
+  // A tab opened by name has no URL behind it, so nothing fills in the trip's id: the section
+  // would read it as undefined and ask the server for /trip/undefined (a 400 on the Mi 8).
+  it("carries the trip's id to every section, so each can load its own trip", async () => {
+    loaded(tripIn(TRIP_STATE.HAPPENING))
+    const navigate = jest.fn()
+    const { getAllByRole } = await renderBar("index", navigate)
+
+    for (const tab of getAllByRole("tab")) await fireEvent.press(tab)
+
+    expect(navigate).toHaveBeenCalledTimes(getAllByRole("tab").length)
+    for (const call of navigate.mock.calls) expect(call[1]).toEqual({ id: "trip-1" })
+  })
+
   it("moves to Details when its tab is pressed", async () => {
     loaded(tripIn(TRIP_STATE.BUILDING))
     const navigate = jest.fn()
@@ -98,7 +111,7 @@ describe("TripTabBar", () => {
 
     await fireEvent.press(getByLabelText("Details"))
 
-    expect(navigate).toHaveBeenCalledWith("details")
+    expect(navigate).toHaveBeenCalledWith("details", { id: "trip-1" })
   })
 
   it.each([TRIP_STATE.BUILDING, TRIP_STATE.PAST])("has no Live tab on a %s trip", async (state) => {
@@ -125,7 +138,7 @@ describe("TripTabBar", () => {
 
     await fireEvent.press(getByLabelText("Logistics"))
 
-    expect(navigate).toHaveBeenCalledWith("logistics")
+    expect(navigate).toHaveBeenCalledWith("logistics", { id: "trip-1" })
   })
 
   it("shows the whole header on a section that scrolls", async () => {

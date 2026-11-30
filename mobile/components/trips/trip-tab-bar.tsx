@@ -40,7 +40,7 @@ const SECTIONS = [
 type TripTabBarProps = {
   tripId: string
   state: { routes: { key: string; name: string }[]; index: number }
-  navigation: { navigate: (routeName: string) => void }
+  navigation: { navigate: (routeName: string, params: { id: string }) => void }
 }
 
 // The bar over every tab of a trip (M43): the header, then a strip to move between sections.
@@ -102,7 +102,7 @@ export function TripTabBar({ tripId, state, navigation }: TripTabBarProps) {
           return (
             <Pressable
               key={route}
-              onPress={() => navigation.navigate(route)}
+              onPress={() => navigation.navigate(route, { id: tripId })}
               accessibilityRole="tab"
               accessibilityLabel={label}
               accessibilityState={{ selected }}
