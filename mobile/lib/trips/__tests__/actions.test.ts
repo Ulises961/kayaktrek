@@ -1,18 +1,97 @@
-import { apiPost } from "../../api/client"
+import { apiPatch, apiPost, apiPut } from "../../api/client"
 import { TRIP_STATE } from "@shared/dtos/trip"
 
-import { createTrip, refreshDayWeather, startTrip } from "../actions"
+import {
+  createTrip,
+  refreshDayWeather,
+  saveShoreContact,
+  startTrip,
+  updateDayDate,
+  updateTrip,
+} from "../actions"
 
 jest.mock("../../api/client", () => ({
   apiGet: jest.fn(),
   apiPost: jest.fn(),
+  apiPatch: jest.fn(),
+  apiPut: jest.fn(),
   apiDelete: jest.fn(),
 }))
 
 const mockApiPost = apiPost as jest.Mock
+const mockApiPatch = apiPatch as jest.Mock
+const mockApiPut = apiPut as jest.Mock
 
 beforeEach(() => {
   mockApiPost.mockReset()
+  mockApiPatch.mockReset()
+  mockApiPut.mockReset()
+})
+
+describe("updateTrip", () => {
+  it("patches only the fields it is given", async () => {
+    mockApiPatch.mockResolvedValue({})
+    await updateTrip("trip-1", { destination: "Unst", dateTo: "2026-12-09" })
+    expect(mockApiPatch).toHaveBeenCalledWith("/api/trip/trip-1", {
+      destination: "Unst",
+      dateTo: "2026-12-09",
+    })
+  })
+
+  it("refuses an end before the start without calling the server", async () => {
+    await expect(
+      updateTrip("trip-1", { dateFrom: "2026-12-05", dateTo: "2026-12-01" }),
+    ).rejects.toThrow("End date must be on or after the start date.")
+    expect(mockApiPatch).not.toHaveBeenCalled()
+  })
+
+  it("propagates the server's refusal, such as an end before the stored start", async () => {
+    mockApiPatch.mockRejectedValue(new Error("date_to must be on or after date_from"))
+    await expect(updateTrip("trip-1", { dateTo: "2026-11-01" })).rejects.toThrow("date_to must be")
+  })
+})
+
+describe("updateDayDate", () => {
+  it("patches the day's date", async () => {
+    mockApiPatch.mockResolvedValue({})
+    await updateDayDate("day-1", "2026-12-03")
+    expect(mockApiPatch).toHaveBeenCalledWith("/api/day/day-1", { date: "2026-12-03" })
+  })
+
+  it("propagates the server's refusal", async () => {
+    mockApiPatch.mockRejectedValue(new Error("Cannot modify an itinerary on a completed trip"))
+    await expect(updateDayDate("day-1", "2026-12-03")).rejects.toThrow("completed trip")
+  })
+})
+
+describe("saveShoreContact", () => {
+  it("puts the four shore contact fields and nothing else, so the shuttle notes are left alone", async () => {
+    mockApiPut.mockResolvedValue({})
+    await saveShoreContact("trip-1", {
+      shoreContactName: "Ana",
+      shoreContactEmail: "ana@example.com",
+      shoreContactPhone: "+34 600 000 000",
+      shoreContactRelationship: "Sister",
+    })
+    expect(mockApiPut).toHaveBeenCalledWith("/api/logistics/trip-1", {
+      shoreContactName: "Ana",
+      shoreContactEmail: "ana@example.com",
+      shoreContactPhone: "+34 600 000 000",
+      shoreContactRelationship: "Sister",
+    })
+  })
+
+  it("refuses a malformed email before it reaches the server", async () => {
+    await expect(saveShoreContact("trip-1", { shoreContactEmail: "ana@" })).rejects.toThrow(
+      "Enter a valid email address.",
+    )
+    expect(mockApiPut).not.toHaveBeenCalled()
+  })
+
+  it("propagates the server's refusal", async () => {
+    mockApiPut.mockRejectedValue(new Error("Only the trip leader can update 'shore_contact_name'"))
+    await expect(saveShoreContact("trip-1", { shoreContactName: "Ana" })).rejects.toThrow("leader")
+  })
 })
 
 describe("refreshDayWeather", () => {

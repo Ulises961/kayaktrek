@@ -6,13 +6,13 @@ import { daysBetween, formatDateRange } from "@shared/trips/format"
 
 import { WithCachedSurfaces } from "../test-utils/cached-surfaces"
 import TripDetailsScreen from "../app/(app)/(drawer)/(trips)/trips/[id]/(tabs)/details"
-import { startTrip } from "../lib/trips/actions"
+import { startTrip, updateTrip } from "../lib/trips/actions"
 import { TripHeaderProvider } from "../lib/trips/trip-header-context"
 import { useTripHeader, type TripHeaderView } from "../lib/trips/use-trip-header"
 
 jest.mock("expo-router", () => ({ useLocalSearchParams: () => ({ id: "trip-1" }) }))
 jest.mock("../lib/trips/use-trip-header", () => ({ useTripHeader: jest.fn() }))
-jest.mock("../lib/trips/actions", () => ({ startTrip: jest.fn() }))
+jest.mock("../lib/trips/actions", () => ({ startTrip: jest.fn(), updateTrip: jest.fn() }))
 jest.mock("../lib/db/mutation-queue", () => ({
   ...jest.requireActual("../lib/db/mutation-queue"),
   enqueueMutation: jest.fn(),
@@ -21,6 +21,7 @@ jest.mock("../lib/db/push-pending", () => ({ requestPush: jest.fn() }))
 
 const mockUseTripHeader = useTripHeader as jest.Mock
 const mockStartTrip = startTrip as jest.Mock
+const mockUpdateTrip = updateTrip as jest.Mock
 
 function tripIn(state: TripState, overrides: Partial<TripHeaderView> = {}): TripHeaderView {
   return {
@@ -36,12 +37,15 @@ function tripIn(state: TripState, overrides: Partial<TripHeaderView> = {}): Trip
   }
 }
 
-function loaded(trip: TripHeaderView | null, { isLeader = false, reload = jest.fn() } = {}) {
+function loaded(
+  trip: TripHeaderView | null,
+  { isLeader = false, reload = jest.fn(), isOffline = false } = {},
+) {
   mockUseTripHeader.mockReturnValue({
     trip,
     isLeader,
     error: null,
-    isOffline: false,
+    isOffline,
     cachedAt: null,
     reload,
   })
@@ -135,6 +139,96 @@ describe("TripDetailsScreen", () => {
 
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
     expect(mockStartTrip).toHaveBeenCalledWith("trip-1")
+  })
+
+  describe("editing the trip", () => {
+    it("offers the leader of a planned trip, and of one under way, a pencil", async () => {
+      for (const state of [TRIP_STATE.BUILDING, TRIP_STATE.HAPPENING]) {
+        loaded(tripIn(state), { isLeader: true })
+        const { queryByTestId, unmount } = await renderDetails()
+        expect(queryByTestId("trip-edit")).toBeTruthy()
+        await unmount()
+      }
+    })
+
+    it("offers it to no one else, nor for a finished trip", async () => {
+      loaded(tripIn(TRIP_STATE.BUILDING), { isLeader: false })
+      const crew = await renderDetails()
+      expect(crew.queryByTestId("trip-edit")).toBeNull()
+      await crew.unmount()
+
+      loaded(tripIn(TRIP_STATE.PAST), { isLeader: true })
+      const past = await renderDetails()
+      expect(past.queryByTestId("trip-edit")).toBeNull()
+    })
+
+    it("says so, instead of offering a form that cannot save, when the phone has no connection", async () => {
+      loaded(tripIn(TRIP_STATE.BUILDING), { isLeader: true, isOffline: true })
+
+      const { queryByTestId, getByText } = await renderDetails()
+
+      expect(queryByTestId("trip-edit")).toBeNull()
+      expect(getByText("Editing the trip needs a connection.")).toBeTruthy()
+    })
+
+    it("turns the card into a form holding the trip's details", async () => {
+      loaded(tripIn(TRIP_STATE.BUILDING), { isLeader: true })
+      const { getByTestId, getByDisplayValue, queryByTestId } = await renderDetails()
+
+      await fireEvent.press(getByTestId("trip-edit"))
+
+      expect(getByDisplayValue("Costa Brava")).toBeTruthy()
+      expect(getByDisplayValue("Six days along the cliffs.")).toBeTruthy()
+      expect(queryByTestId("trip-edit")).toBeNull()
+    })
+
+    it("saves the form, reloads the trip and goes back to the card", async () => {
+      const reload = loaded(tripIn(TRIP_STATE.BUILDING), { isLeader: true })
+      mockUpdateTrip.mockResolvedValue({})
+      const { getByTestId, getByDisplayValue, queryByTestId } = await renderDetails()
+      await fireEvent.press(getByTestId("trip-edit"))
+
+      await fireEvent.changeText(getByDisplayValue("Costa Brava"), "Cap de Creus")
+      await fireEvent.press(getByTestId("trip-form-submit"))
+
+      await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+      expect(mockUpdateTrip).toHaveBeenCalledWith("trip-1", {
+        destination: "Cap de Creus",
+        description: "Six days along the cliffs.",
+        dateFrom: "2026-06-10",
+        dateTo: "2026-06-16",
+      })
+      await waitFor(() => expect(queryByTestId("trip-form-submit")).toBeNull())
+      expect(getByTestId("trip-edit")).toBeTruthy()
+    })
+
+    it("keeps the form, and says why, when the server refuses", async () => {
+      const reload = loaded(tripIn(TRIP_STATE.BUILDING), { isLeader: true })
+      mockUpdateTrip.mockRejectedValue(new Error("date_to must be on or after date_from"))
+      const { getByTestId, findByTestId } = await renderDetails()
+      await fireEvent.press(getByTestId("trip-edit"))
+
+      await fireEvent.press(getByTestId("trip-form-submit"))
+
+      expect((await findByTestId("trip-form-error")).props.children).toBe(
+        "date_to must be on or after date_from",
+      )
+      expect(getByTestId("trip-form-submit")).toBeTruthy()
+      expect(reload).not.toHaveBeenCalled()
+    })
+
+    it("leaves the trip as it was on Cancel", async () => {
+      loaded(tripIn(TRIP_STATE.BUILDING), { isLeader: true })
+      const { getByTestId, getByDisplayValue, queryByTestId, getByText } = await renderDetails()
+      await fireEvent.press(getByTestId("trip-edit"))
+      await fireEvent.changeText(getByDisplayValue("Costa Brava"), "Elsewhere")
+
+      await fireEvent.press(getByTestId("trip-form-cancel"))
+
+      expect(mockUpdateTrip).not.toHaveBeenCalled()
+      expect(queryByTestId("trip-form-submit")).toBeNull()
+      expect(getByText(formatDateRange("2026-06-10", "2026-06-16"))).toBeTruthy()
+    })
   })
 
   it("shows a loading state until the trip is known, rather than empty controls", async () => {
