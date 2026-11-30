@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react-native"
 import * as Location from "expo-location"
 
-import { useOwnPosition } from "../use-own-position"
+import { forgetLocationDecision, useOwnPosition } from "../use-own-position"
 
 jest.mock("expo-location", () => ({
   Accuracy: { Balanced: 3 },
@@ -23,6 +23,7 @@ function fix(latitude: number, longitude: number, accuracy: number | null = 6): 
 
 beforeEach(() => {
   jest.clearAllMocks()
+  forgetLocationDecision()
   location.getForegroundPermissionsAsync.mockResolvedValue({ status: "granted" } as Location.LocationPermissionResponse)
   location.watchPositionAsync.mockImplementation(async (_options, callback) => {
     deliver = callback
@@ -96,5 +97,72 @@ describe("useOwnPosition", () => {
     await act(async () => finishStarting({ remove }))
 
     expect(remove).toHaveBeenCalledTimes(1)
+  })
+
+  // Starting the watch is what makes the phone offer "turn on device location". Every mount of
+  // the map and every return to its tab starts it again, so a paddler who said no was asked on
+  // each one. The answer is kept until the app closes (a module-level flag, gone with the process).
+  describe("when the phone refuses to start the watch", () => {
+    beforeEach(() => {
+      location.watchPositionAsync.mockRejectedValue(new Error("Location settings are not satisfied"))
+    })
+
+    it("does not ask again on the next visit while the app stays open", async () => {
+      const first = await renderHook(() => useOwnPosition(true))
+      await waitFor(() => expect(location.watchPositionAsync).toHaveBeenCalledTimes(1))
+      await first.unmount()
+
+      const second = await renderHook(() => useOwnPosition(true))
+      await act(async () => undefined)
+
+      expect(location.watchPositionAsync).toHaveBeenCalledTimes(1)
+      expect(second.result.current).toBeNull()
+    })
+
+    it("does not ask again when the same screen is left and returned to", async () => {
+      const { rerender } = await renderHook((wanted: boolean) => useOwnPosition(wanted), { initialProps: true })
+      await waitFor(() => expect(location.watchPositionAsync).toHaveBeenCalledTimes(1))
+
+      await rerender(false)
+      await rerender(true)
+      await act(async () => undefined)
+
+      expect(location.watchPositionAsync).toHaveBeenCalledTimes(1)
+    })
+
+    it("asks again once the app has been closed and reopened", async () => {
+      const first = await renderHook(() => useOwnPosition(true))
+      await waitFor(() => expect(location.watchPositionAsync).toHaveBeenCalledTimes(1))
+      await first.unmount()
+
+      forgetLocationDecision() // what a new process starts with
+      await renderHook(() => useOwnPosition(true))
+
+      await waitFor(() => expect(location.watchPositionAsync).toHaveBeenCalledTimes(2))
+    })
+  })
+
+  // A watch that was never attempted was never refused: remembering that would hide the marker
+  // for the rest of the session from someone who grants the permission a minute later.
+  it("does not count a missing permission as a refusal", async () => {
+    location.getForegroundPermissionsAsync.mockResolvedValue({ status: "undetermined" } as Location.LocationPermissionResponse)
+    const first = await renderHook(() => useOwnPosition(true))
+    await waitFor(() => expect(location.getForegroundPermissionsAsync).toHaveBeenCalled())
+    await first.unmount()
+
+    location.getForegroundPermissionsAsync.mockResolvedValue({ status: "granted" } as Location.LocationPermissionResponse)
+    await renderHook(() => useOwnPosition(true))
+
+    await waitFor(() => expect(location.watchPositionAsync).toHaveBeenCalledTimes(1))
+  })
+
+  it("keeps watching on later visits when the first start worked", async () => {
+    const first = await renderHook(() => useOwnPosition(true))
+    await waitFor(() => expect(location.watchPositionAsync).toHaveBeenCalledTimes(1))
+    await first.unmount()
+
+    await renderHook(() => useOwnPosition(true))
+
+    await waitFor(() => expect(location.watchPositionAsync).toHaveBeenCalledTimes(2))
   })
 })

@@ -11,7 +11,6 @@ import {
   type ViewAnnotationEvent,
 } from "@maplibre/maplibre-react-native";
 import {
-  Stack as RouterStack,
   useFocusEffect,
   useLocalSearchParams,
   useRouter,
@@ -35,8 +34,8 @@ import { lightTokens, palette } from "@shared/tokens";
 import { CrewPositionMarkers } from "@mobile/components/live/crew-position-markers";
 import { AddPointTooltip } from "@mobile/components/trips/add-point-tooltip";
 import { DayRail } from "@mobile/components/trips/day-rail";
-import { EditModeButton } from "@mobile/components/trips/edit-mode-button";
-import { ItinerarySheet } from "@mobile/components/trips/itinerary-sheet";
+import { collapsedSheetHeight, ItinerarySheet } from "@mobile/components/trips/itinerary-sheet";
+import { MapEditControl } from "@mobile/components/trips/map-edit-control";
 import { MapVelocityOverlay } from "@mobile/components/trips/map-velocity-overlay";
 import { UndoSnackbar } from "@mobile/components/trips/undo-snackbar";
 import { ZoomControl } from "@mobile/components/trips/zoom-control";
@@ -321,6 +320,10 @@ export default function TripMapScreen() {
     }
     setEditing(!editing);
   }
+
+  // The map's own controls sit this far above its bottom edge: the collapsed sheet's height
+  // plus a margin, so the docked sheet never covers them.
+  const controlsInset = collapsedSheetHeight(mapSize.height) + 16;
 
   const days: Day[] = useMemo(() => trip?.days ?? [], [trip]);
 
@@ -679,7 +682,6 @@ export default function TripMapScreen() {
         edges={["bottom"]}
         className="items-center justify-center gap-4 p-6"
       >
-        <RouterStack.Screen options={{ title: "Trip" }} />
         <Text className="text-center text-muted-foreground">{error}</Text>
       </Screen>
     );
@@ -688,7 +690,6 @@ export default function TripMapScreen() {
   if (!trip) {
     return (
       <Screen edges={["bottom"]} className="items-center justify-center">
-        <RouterStack.Screen options={{ title: "Trip" }} />
         <ActivityIndicator />
       </Screen>
     );
@@ -696,16 +697,6 @@ export default function TripMapScreen() {
 
   return (
     <Screen edges={["bottom"]}>
-      <RouterStack.Screen
-        options={{
-          title: trip.destination ?? "Trip",
-          // Only the leader of a trip that is not over gets a way into edit mode (M42).
-          headerRight: canEdit
-            ? () => <EditModeButton editing={editing} onToggle={toggleEditing} />
-            : undefined,
-        }}
-      />
-
       {/* M9l WP2 (revised): DayRail is a separate bar above the map, matching web's
           actual layout — not part of ItinerarySheet's handle (M9b3's original design,
           made before this plan's side-by-side reading of what web does). The map fills
@@ -960,7 +951,13 @@ export default function TripMapScreen() {
             </View>
           )}
 
-          <ZoomControl cameraRef={cameraRef} zoom={zoom} />
+          {/* Both sit above the docked sheet while it is collapsed, and fall behind it once the
+              paddler pulls it open. mapSize is 0 until the first layout, which leaves them at
+              the margin for that one frame. */}
+          <ZoomControl cameraRef={cameraRef} zoom={zoom} bottomInset={controlsInset} />
+          {canEdit && (
+            <MapEditControl editing={editing} onToggle={toggleEditing} bottomInset={controlsInset} />
+          )}
 
           <ItinerarySheet
             selectedDay={selectedDay}

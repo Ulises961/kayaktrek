@@ -23,7 +23,16 @@ import { hasConditions, WeatherSeaPanel } from "./weather-sea-panel";
 // sheet). A point always has *something* to show (Start at minimum), so it can
 // expand the sheet even on a day with no weather/sea data — canExpand is `true`
 // whenever a point is selected, not just when the day has conditions.
-const COLLAPSED_SNAP_POINT = "13%";
+const COLLAPSED_SNAP_PERCENT = 13;
+const COLLAPSED_SNAP_POINT = `${COLLAPSED_SNAP_PERCENT}%`;
+
+// How tall the sheet is when collapsed, for a map `containerHeight` tall (gorhom reads a
+// percentage snap point against its container). The map's own controls (zoom, edit) sit this
+// far above the map's bottom edge so the docked sheet never covers them; an expanded sheet
+// may, which is fine, it is the paddler's choice.
+export function collapsedSheetHeight(containerHeight: number): number {
+  return (containerHeight * COLLAPSED_SNAP_PERCENT) / 100;
+}
 // M9l WP4 grew the expanded body substantially (two full hourly grids plus the
 // tide row, where there used to be one representative-hour line) — 45% capped
 // it well before that content fit, found in manual on-device testing. 80% gives
