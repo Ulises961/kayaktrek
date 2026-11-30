@@ -1,7 +1,7 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native"
 import { Alert } from "react-native"
 
-import { TRIP_STATE, type TripState } from "@shared/dtos/trip"
+import { TRIP_STATE, TripFieldsSchema, type TripState } from "@shared/dtos/trip"
 import { daysBetween, formatDateRange } from "@shared/trips/format"
 
 import { WithCachedSurfaces } from "../test-utils/cached-surfaces"
@@ -215,6 +215,22 @@ describe("TripDetailsScreen", () => {
       )
       expect(getByTestId("trip-form-submit")).toBeTruthy()
       expect(reload).not.toHaveBeenCalled()
+    })
+
+    it("shows the schema's own message when the form is refused before it is sent", async () => {
+      loaded(tripIn(TRIP_STATE.BUILDING), { isLeader: true })
+      // What updateTrip throws for an end before the start: TripFieldsSchema parses first.
+      mockUpdateTrip.mockImplementation(async () => {
+        TripFieldsSchema.parse({ dateFrom: "2026-06-16", dateTo: "2026-06-10" })
+      })
+      const { getByTestId, findByTestId } = await renderDetails()
+      await fireEvent.press(getByTestId("trip-edit"))
+
+      await fireEvent.press(getByTestId("trip-form-submit"))
+
+      expect((await findByTestId("trip-form-error")).props.children).toBe(
+        "End date must be on or after the start date.",
+      )
     })
 
     it("leaves the trip as it was on Cancel", async () => {
