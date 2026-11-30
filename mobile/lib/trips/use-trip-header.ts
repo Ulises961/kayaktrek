@@ -12,13 +12,15 @@ import { getTrip } from "./actions"
 
 // The fields the trip header renders. Both the live Trip DTO and the trip-list cache's
 // TripCardData map into this shape, so the header does not branch on source. `difficulty`
-// and `pausedAt` are null offline: the trip-list cache is card data and carries neither.
+// `description` and `pausedAt` are null offline: the trip-list cache is card data and carries
+// none of them.
 export type TripHeaderView = {
   destination: string | null
   state: TripState | null
   dateFrom: string | null
   dateTo: string | null
   difficulty: Difficulty | null
+  description: string | null
   // Offline this reads as not paused, and a pause queued on this phone is laid over it
   // (TripControls).
   isPaused: boolean
@@ -32,6 +34,7 @@ function toHeaderView(trip: Trip): TripHeaderView {
     dateFrom: trip.dateFrom ?? null,
     dateTo: trip.dateTo ?? null,
     difficulty: trip.difficulty ?? null,
+    description: trip.description ?? null,
     isPaused: !!trip.isPaused,
     pausedAt: trip.pausedAt ?? null,
   }
@@ -46,7 +49,9 @@ export function useTripHeader(tripId: string) {
     loadCache: async () => {
       const cached = await loadTripListCache()
       const row = cached.find((entry) => entry.id === tripId)
-      return row ? { ...row, difficulty: null, isPaused: false, pausedAt: null } : null
+      return row
+        ? { ...row, difficulty: null, description: null, isPaused: false, pausedAt: null }
+        : null
     },
     // Deliberately a no-op: saveTripListCache replaces the whole table, so writing this
     // one trip back would destroy every other trip's cached row.

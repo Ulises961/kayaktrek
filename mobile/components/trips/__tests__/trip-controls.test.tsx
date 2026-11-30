@@ -53,15 +53,18 @@ describe("TripControls", () => {
     expect(getByTestId("trip-extend")).toBeTruthy()
   })
 
-  it("offers resume and abort on a paused trip", async () => {
+  // The paused banner in the trip's header owns these on every tab, so the controls do not
+  // show a second pair beside it.
+  it("leaves resume and abort to the header's paused banner, but still offers an extra day", async () => {
     const { getByTestId, queryByTestId } = await render(
       <TripControls tripId="trip-1" status={{ ...UNDER_WAY, isPaused: true }} />,
       { wrapper: withQueue() },
     )
 
-    expect(getByTestId("trip-resume")).toBeTruthy()
-    expect(getByTestId("trip-abort")).toBeTruthy()
+    expect(queryByTestId("trip-resume")).toBeNull()
+    expect(queryByTestId("trip-abort")).toBeNull()
     expect(queryByTestId("trip-pause")).toBeNull()
+    expect(getByTestId("trip-extend")).toBeTruthy()
   })
 
   it("shows nothing on a trip that isn't under way", async () => {
@@ -113,9 +116,9 @@ describe("TripControls", () => {
     )
   })
 
-  // Until it reaches the server, the server still expects the old plan — and the
-  // shore contact's missed-checkpoint alert runs off the server.
-  it("says a queued change is recorded here but not sent, and what that means", async () => {
+  // The "not sent yet" notice is the header's, on every tab; a second copy here would only
+  // repeat it. What this card must do is already show the change as done.
+  it("shows a pause queued on this phone as done, without repeating the header's notice", async () => {
     const pausedHere = {
       mutationId: "m-1",
       entityType: "trip",
@@ -127,14 +130,30 @@ describe("TripControls", () => {
       reason: null,
     }
 
-    const { getByText, getByTestId } = await render(<TripControls tripId="trip-1" status={UNDER_WAY} />, {
+    const { queryByText, queryByTestId } = await render(<TripControls tripId="trip-1" status={UNDER_WAY} />, {
       wrapper: withQueue([pausedHere]),
     })
 
-    expect(getByText(/Paused the trip/)).toBeTruthy()
-    expect(getByText(/not sent yet/)).toBeTruthy()
-    expect(getByText(/shore contact/)).toBeTruthy()
-    // Shown paused on this phone already.
-    expect(getByTestId("trip-resume")).toBeTruthy()
+    expect(queryByTestId("trip-pause")).toBeNull()
+    expect(queryByText(/not sent yet/)).toBeNull()
+  })
+
+  it("shows nothing for a trip finished on this phone: only the header has something to say", async () => {
+    const finishedHere = {
+      mutationId: "m-2",
+      entityType: "trip",
+      operation: "update",
+      entityId: "trip-1",
+      payload: { action: "finish" },
+      deviceTimestamp: "2026-10-02T09:00:00.000Z",
+      status: MUTATION_STATUS.PENDING,
+      reason: null,
+    }
+
+    const { toJSON } = await render(<TripControls tripId="trip-1" status={UNDER_WAY} />, {
+      wrapper: withQueue([finishedHere]),
+    })
+
+    expect(toJSON()).toBeNull()
   })
 })

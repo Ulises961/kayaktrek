@@ -36,6 +36,7 @@ describe("useTripHeader", () => {
       dateFrom: "2026-06-10",
       dateTo: "2026-06-14",
       difficulty: "moderate",
+      description: "Six days along the cliffs.",
       isPaused: true,
       pausedAt: "2026-06-11T09:00:00Z",
     })
@@ -49,6 +50,7 @@ describe("useTripHeader", () => {
         dateFrom: "2026-06-10",
         dateTo: "2026-06-14",
         difficulty: "moderate",
+        description: "Six days along the cliffs.",
         isPaused: true,
         pausedAt: "2026-06-11T09:00:00Z",
       }),
@@ -101,11 +103,16 @@ describe("useTripHeader", () => {
       expect(result.current.isOffline).toBe(true)
     })
 
-    it("has no difficulty or pause, which the trip-list cache does not carry", async () => {
+    it("has no difficulty, description or pause, which the trip-list cache does not carry", async () => {
       const { result } = await renderHook(() => useTripHeader("trip-1"))
 
       await waitFor(() => expect(result.current.trip).not.toBeNull())
-      expect(result.current.trip).toMatchObject({ difficulty: null, isPaused: false, pausedAt: null })
+      expect(result.current.trip).toMatchObject({
+        difficulty: null,
+        description: null,
+        isPaused: false,
+        pausedAt: null,
+      })
     })
   })
 })

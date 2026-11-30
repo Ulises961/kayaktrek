@@ -1,6 +1,7 @@
 import { Tabs, useLocalSearchParams } from "expo-router"
 
 import { TripTabBar } from "@mobile/components/trips/trip-tab-bar"
+import { TripHeaderProvider } from "@mobile/lib/trips/trip-header-context"
 import { TripHeaderEditProvider } from "@mobile/lib/trips/trip-header-edit"
 
 // A trip's sections as tabs under one header (M43), so moving between them no longer means
@@ -15,19 +16,22 @@ export default function TripTabsLayout() {
   const { id } = useLocalSearchParams<{ id: string }>()
 
   return (
-    // The provider is what lets the itinerary put its Edit button in the header above it.
-    <TripHeaderEditProvider>
-      <Tabs
-        backBehavior="none"
-        screenOptions={{ headerShown: false, tabBarPosition: "top" }}
-        tabBar={({ state, navigation }) => (
-          <TripTabBar
-            tripId={id}
-            state={state}
-            navigation={{ navigate: (routeName) => navigation.navigate(routeName) }}
-          />
-        )}
-      />
-    </TripHeaderEditProvider>
+    // One copy of the trip for the bar and the Details tab, and the edit provider that lets the
+    // itinerary put its Edit button in the header above it.
+    <TripHeaderProvider tripId={id}>
+      <TripHeaderEditProvider>
+        <Tabs
+          backBehavior="none"
+          screenOptions={{ headerShown: false, tabBarPosition: "top" }}
+          tabBar={({ state, navigation }) => (
+            <TripTabBar
+              tripId={id}
+              state={state}
+              navigation={{ navigate: (routeName) => navigation.navigate(routeName) }}
+            />
+          )}
+        />
+      </TripHeaderEditProvider>
+    </TripHeaderProvider>
   )
 }
