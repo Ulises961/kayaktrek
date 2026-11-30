@@ -12,7 +12,6 @@ import {
 } from "@maplibre/maplibre-react-native";
 import {
   useFocusEffect,
-  useIsFocused,
   useLocalSearchParams,
   useRouter,
 } from "expo-router";
@@ -35,7 +34,8 @@ import { lightTokens, palette } from "@shared/tokens";
 import { CrewPositionMarkers } from "@mobile/components/live/crew-position-markers";
 import { AddPointTooltip } from "@mobile/components/trips/add-point-tooltip";
 import { DayRail } from "@mobile/components/trips/day-rail";
-import { ItinerarySheet } from "@mobile/components/trips/itinerary-sheet";
+import { collapsedSheetHeight, ItinerarySheet } from "@mobile/components/trips/itinerary-sheet";
+import { MapEditControl } from "@mobile/components/trips/map-edit-control";
 import { MapVelocityOverlay } from "@mobile/components/trips/map-velocity-overlay";
 import { UndoSnackbar } from "@mobile/components/trips/undo-snackbar";
 import { ZoomControl } from "@mobile/components/trips/zoom-control";
@@ -68,7 +68,6 @@ import { boundsOf } from "@mobile/lib/map/bounds";
 import type { MapViewState } from "@mobile/lib/map/project-lng-lat";
 import { MAP_STYLE } from "@mobile/lib/map/tiles";
 import { getTrip } from "@mobile/lib/trips/actions";
-import { usePublishTripEdit } from "@mobile/lib/trips/trip-header-edit";
 import { uuidv7 } from "@mobile/lib/uuid";
 
 // M9c WP6: the same live-first, cache-fallback shape as the trip list screen.
@@ -322,14 +321,9 @@ export default function TripMapScreen() {
     setEditing(!editing);
   }
 
-  // The switch sits in the trip's header (M43). Tabs stay mounted behind the one in front, so
-  // it is only offered while this one is focused, or Crew would show an Edit button.
-  const isFocused = useIsFocused();
-  usePublishTripEdit({
-    canEdit: canEdit && isFocused,
-    editing,
-    onToggle: toggleEditing,
-  });
+  // The map's own controls sit this far above its bottom edge: the collapsed sheet's height
+  // plus a margin, so the docked sheet never covers them.
+  const controlsInset = collapsedSheetHeight(mapSize.height) + 16;
 
   const days: Day[] = useMemo(() => trip?.days ?? [], [trip]);
 
@@ -957,7 +951,13 @@ export default function TripMapScreen() {
             </View>
           )}
 
-          <ZoomControl cameraRef={cameraRef} zoom={zoom} />
+          {/* Both sit above the docked sheet while it is collapsed, and fall behind it once the
+              paddler pulls it open. mapSize is 0 until the first layout, which leaves them at
+              the margin for that one frame. */}
+          <ZoomControl cameraRef={cameraRef} zoom={zoom} bottomInset={controlsInset} />
+          {canEdit && (
+            <MapEditControl editing={editing} onToggle={toggleEditing} bottomInset={controlsInset} />
+          )}
 
           <ItinerarySheet
             selectedDay={selectedDay}

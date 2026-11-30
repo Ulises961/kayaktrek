@@ -18,10 +18,8 @@ import { todayIso } from "@shared/utils/date"
 
 import { cn } from "../../lib/cn"
 import { useTripHeaderData } from "../../lib/trips/trip-header-context"
-import { useTripHeaderEdit } from "../../lib/trips/trip-header-edit"
 import { Row } from "../ui/layout"
 import { Text } from "../ui/text"
-import { EditModeButton } from "./edit-mode-button"
 import { TripHeader } from "./trip-header"
 
 // The trip's sections. `route` is the file under `(tabs)/`; the itinerary is the trip's
@@ -53,7 +51,6 @@ export function TripTabBar({ tripId, state, navigation }: TripTabBarProps) {
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const { trip, isLeader } = useTripHeaderData()
-  const { action: edit } = useTripHeaderEdit()
 
   const focused = state.routes[state.index]?.name
   const registered = new Set(state.routes.map((route) => route.name))
@@ -78,9 +75,6 @@ export function TripTabBar({ tripId, state, navigation }: TripTabBarProps) {
           compact={focused === "index"}
           isLeader={isLeader}
           onBack={goBack}
-          trailing={
-            edit && <EditModeButton editing={edit.editing} onToggle={edit.onToggle} />
-          }
         />
       ) : (
         <Row className="h-11 items-center px-2">

@@ -1,11 +1,10 @@
 import { ChevronLeftIcon } from "lucide-react-native"
-import type { ReactNode } from "react"
 import { Pressable } from "react-native"
 
 import { DIFFICULTY_LABELS } from "@shared/dtos/difficulty"
 import { TRIP_STATE } from "@shared/dtos/trip"
 import { palette } from "@shared/tokens"
-import { tripDayLabel } from "@shared/trips/format"
+import { daysBetween, formatDateRange, tripDayLabel } from "@shared/trips/format"
 
 import { describeChange, useQueuedChanges } from "../../lib/network/queued-changes"
 import {
@@ -30,15 +29,16 @@ type TripHeaderProps = {
   /** The paused banner offers Resume and Abort to the leader only. */
   isLeader: boolean
   onBack: () => void
-  /** A control the tab in front wants beside the title, such as the itinerary's Edit button. */
-  trailing?: ReactNode
 }
 
-// Who the trip is and where it stands, over every tab (M43). What can be done to the trip is
-// the Details tab's, so the title row has room for the state, and the two things that must be
-// seen whichever tab is open sit here: that the trip is paused (with Resume and Abort at hand)
-// and that a change is recorded on this phone but not sent yet.
-export function TripHeader({ tripId, trip, today, compact, isLeader, onBack, trailing }: TripHeaderProps) {
+// Who the trip is and where it stands, over every tab (M43), in up to three levels:
+//   1. title (an ellipsis when long) and its state
+//   2. dates, how far along the trip is, difficulty
+//   3. what must be seen whichever tab is open: that the trip is paused (with Resume and Abort
+//      at hand) and that a change is recorded on this phone but not sent yet
+// It only reports. What can be done to the trip is the Details tab's, and the itinerary's
+// switch into edit mode is on its map, so nothing here can be mistaken for either.
+export function TripHeader({ tripId, trip, today, compact, isLeader, onBack }: TripHeaderProps) {
   const { pending } = useQueuedChanges()
   const unsent = pendingTripChanges(tripId, pending)
 
@@ -50,6 +50,10 @@ export function TripHeader({ tripId, trip, today, compact, isLeader, onBack, tra
   )
   const paused = current.state === TRIP_STATE.HAPPENING && current.isPaused
   const dayLabel = tripDayLabel(trip, today)
+  const days = trip.dateFrom && trip.dateTo ? daysBetween(trip.dateFrom, trip.dateTo) : null
+  // How far along it is while under way, how long it is otherwise. A paused trip's day is said
+  // by the banner below, so it is not said twice.
+  const progress = !paused && dayLabel ? dayLabel : days !== null ? `${days} days` : null
 
   return (
     <Stack className="gap-1 border-b border-border bg-background px-2 pb-2">
@@ -64,21 +68,21 @@ export function TripHeader({ tripId, trip, today, compact, isLeader, onBack, tra
         >
           <ChevronLeftIcon size={22} color={palette.ocean700} />
         </Pressable>
-        <Text className="shrink text-lg font-semibold" numberOfLines={1}>
+        <Text className="min-w-0 flex-1 text-lg font-semibold" numberOfLines={1}>
           {trip.destination ?? "Untitled trip"}
         </Text>
-        {trip.state && <StateBadge state={trip.state} className="shrink-0" />}
-        {!compact && trip.difficulty && (
-          <Text className="shrink-0 rounded-[3px] border border-border px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.06em] text-muted-foreground">
-            {DIFFICULTY_LABELS[trip.difficulty]}
-          </Text>
-        )}
-        <Row className="flex-1 items-center justify-end">{trailing}</Row>
+        {trip.state && <StateBadge state={trip.state} className="mr-1 shrink-0" />}
       </Row>
 
-      {!compact && !paused && dayLabel && (
-        <Row className="items-center px-2">
-          <Text className="text-xs font-medium">{dayLabel}</Text>
+      {!compact && (
+        <Row className="flex-wrap items-center gap-x-2 gap-y-1 px-2">
+          <Text className="text-sm text-muted-foreground">{formatDateRange(trip.dateFrom, trip.dateTo)}</Text>
+          {progress && <Text className="text-xs font-medium tabular-nums">{progress}</Text>}
+          {trip.difficulty && (
+            <Text className="rounded-[3px] border border-border px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.06em] text-muted-foreground">
+              {DIFFICULTY_LABELS[trip.difficulty]}
+            </Text>
+          )}
         </Row>
       )}
 

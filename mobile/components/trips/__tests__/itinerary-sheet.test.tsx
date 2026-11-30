@@ -2,7 +2,7 @@ import { fireEvent, render } from "@testing-library/react-native";
 
 import type { Day } from "@shared/dtos/day";
 
-import { ItinerarySheet } from "../itinerary-sheet";
+import { ItinerarySheet, collapsedSheetHeight } from "../itinerary-sheet";
 
 // @gorhom/bottom-sheet drives everything through native Reanimated worklets, which jest
 // has no binding for (same class of failure jest.setup.ts already documents for
@@ -212,5 +212,17 @@ describe("ItinerarySheet", () => {
     await fireEvent.press(getByLabelText("Close"));
 
     expect(onClosePoint).toHaveBeenCalled();
+  });
+});
+
+// The map's own controls sit above the docked sheet, so they need to know how tall it is when
+// collapsed. It is a share of the map's height, not a fixed number of pixels.
+describe("collapsedSheetHeight", () => {
+  it("is the share of the map's height the collapsed sheet takes", () => {
+    expect(collapsedSheetHeight(800)).toBe(104);
+  });
+
+  it("is nothing while the map has not been measured yet", () => {
+    expect(collapsedSheetHeight(0)).toBe(0);
   });
 });

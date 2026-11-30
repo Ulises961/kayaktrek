@@ -9,14 +9,18 @@ const MAX_ZOOM = 18
 
 // Deliberately shaped after the web builder's Leaflet zoom control (map-core.tsx's
 // `ZoomCorner` + globals.css) rather than inventing a mobile-only look: one bordered
-// card, two stacked buttons split by a hairline, bottom-left corner. Web and mobile
+// card, two stacked buttons split by a hairline, bottom-left corner (lifted above the docked
+// itinerary sheet by `bottomInset`). Web and mobile
 // should read as the same product's map, not two different ones.
 export function ZoomControl({
   cameraRef,
   zoom,
+  bottomInset,
 }: {
   cameraRef: RefObject<CameraRef | null>
   zoom: number
+  /** Distance from the map's bottom edge: the docked sheet's collapsed height plus a margin. */
+  bottomInset: number
 }) {
   function step(delta: number) {
     const next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom + delta))
@@ -25,8 +29,9 @@ export function ZoomControl({
 
   return (
     <View
-      className="absolute bottom-4 left-4 overflow-hidden rounded-md border border-border bg-card"
-      style={{ elevation: 2, shadowColor: "#000", shadowOpacity: 0.15, shadowRadius: 3 }}
+      testID="zoom-control"
+      className="absolute left-4 overflow-hidden rounded-md border border-border bg-card"
+      style={{ bottom: bottomInset, elevation: 2, shadowColor: "#000", shadowOpacity: 0.15, shadowRadius: 3 }}
     >
       <TouchableOpacity
         onPress={() => step(1)}

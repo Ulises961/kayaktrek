@@ -1,10 +1,10 @@
 import { fireEvent, render } from "@testing-library/react-native"
 import type { ReactNode } from "react"
-import { Alert, Text } from "react-native"
+import { Alert } from "react-native"
 
 import { DIFFICULTY_LABELS } from "@shared/dtos/difficulty"
 import { TRIP_STATE } from "@shared/dtos/trip"
-import { formatDateRange, tripDayLabel } from "@shared/trips/format"
+import { daysBetween, formatDateRange, tripDayLabel } from "@shared/trips/format"
 
 import { MUTATION_ENTITY, MUTATION_OPERATION, MUTATION_STATUS, enqueueMutation } from "../../../lib/db/mutation-queue"
 import { QueuedChangesContext, type QueuedChanges } from "../../../lib/network/queued-changes"
@@ -88,25 +88,33 @@ beforeEach(() => {
 })
 
 describe("TripHeader", () => {
-  it("shows who the trip is and where it stands: title, state and difficulty", async () => {
+  it("shows who the trip is and where it stands: title, state, difficulty and dates", async () => {
     const { getByText } = await renderHeader()
 
     expect(getByText("Costa Brava")).toBeTruthy()
     expect(getByText(DIFFICULTY_LABELS.moderate)).toBeTruthy()
+    expect(getByText(formatDateRange(PLANNED.dateFrom, PLANNED.dateTo))).toBeTruthy()
   })
 
-  // Dates and the day count are the Details tab's now, which leaves the header its room.
-  it("leaves the dates to the Details tab", async () => {
-    const { queryByText } = await renderHeader()
+  it("counts the days of a trip that has not started, since there is no day to name", async () => {
+    const { getByText } = await renderHeader()
 
-    expect(queryByText(formatDateRange(PLANNED.dateFrom, PLANNED.dateTo))).toBeNull()
-    expect(queryByText(/\(\d+ days\)/)).toBeNull()
+    expect(getByText(`${daysBetween("2026-06-10", "2026-06-16")} days`)).toBeTruthy()
   })
 
-  it("says which day a trip under way is on", async () => {
-    const { getByText } = await renderHeader({ trip: UNDER_WAY })
+  it("says which day a trip under way is on, in place of its length", async () => {
+    const { getByText, queryByText } = await renderHeader({ trip: UNDER_WAY })
 
     expect(getByText(tripDayLabel(UNDER_WAY, TODAY) as string)).toBeTruthy()
+    expect(queryByText(`${daysBetween("2026-06-10", "2026-06-16")} days`)).toBeNull()
+  })
+
+  it("keeps the state beside the title, which gives way with an ellipsis before it does", async () => {
+    const { getByText } = await renderHeader({
+      trip: { ...PLANNED, destination: "A very long destination name that cannot fit on one line" },
+    })
+
+    expect(getByText(/A very long destination/).props.numberOfLines).toBe(1)
   })
 
   it("has no ••• button: the trip's actions are a tab, not a menu", async () => {
@@ -120,6 +128,7 @@ describe("TripHeader", () => {
 
     expect(getByText("Costa Brava")).toBeTruthy()
     expect(queryByText(DIFFICULTY_LABELS.moderate)).toBeNull()
+    expect(queryByText(formatDateRange(UNDER_WAY.dateFrom, UNDER_WAY.dateTo))).toBeNull()
     expect(queryByText(tripDayLabel(UNDER_WAY, TODAY) as string)).toBeNull()
   })
 
@@ -136,12 +145,6 @@ describe("TripHeader", () => {
     await fireEvent.press(getByTestId("trip-back"))
 
     expect(onBack).toHaveBeenCalledTimes(1)
-  })
-
-  it("shows what the open tab wants beside the title, such as the itinerary's Edit button", async () => {
-    const { getByTestId } = await renderHeader({ trailing: <Text testID="from-tab">Edit</Text> })
-
-    expect(getByTestId("from-tab")).toBeTruthy()
   })
 
   // The shore contact's missed-checkpoint alert runs off what the server knows. A pause that
@@ -200,10 +203,11 @@ describe("TripHeader", () => {
       expect(queryByTestId("trip-abort")).toBeNull()
     })
 
-    it("does not repeat the day label above it", async () => {
-      const { getAllByText } = await renderHeader({ trip: PAUSED })
+    it("does not repeat the day label above it, and gives the trip's length there instead", async () => {
+      const { getAllByText, getByText } = await renderHeader({ trip: PAUSED })
 
       expect(getAllByText(tripDayLabel(PAUSED, TODAY) as string)).toHaveLength(1)
+      expect(getByText(`${daysBetween("2026-06-10", "2026-06-16")} days`)).toBeTruthy()
     })
 
     it("shows a pause queued on this phone as paused already, before the server has it", async () => {
