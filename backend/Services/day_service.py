@@ -10,6 +10,7 @@ from Models.trip import Trip, TripStateType
 from Models.weather import Weather
 from Api.database import db
 from Services.Utils.point_ordering import bump_route_version
+from Services.Utils.trip_dates import fill_missing_trip_dates, require_within_trip
 from sqlalchemy.orm import selectinload
 from sqlalchemy.exc import NoResultFound
 from datetime import date, time
@@ -139,11 +140,17 @@ class DayService:
             Created day object
         """
         itinerary = db.session.query(Itinerary).filter_by(id=day.itinerary_id).first()
+        trip: Optional[Trip] = None
         if itinerary and itinerary.trip_id:
             trip = db.session.query(Trip).filter_by(id=itinerary.trip_id).first()
             if trip:
                 _require_editable(trip)
         db.session.add(day)
+        if trip and itinerary:
+            # The new day only joins the itinerary's `days` once flushed and reloaded.
+            db.session.flush()
+            db.session.expire(itinerary, ["days"])
+            fill_missing_trip_dates(trip)
         # A day created here is invisible to RouteSyncService's optimistic-concurrency check
         # (it never creates or deletes days itself), so a route push whose base_route_version
         # predates this day would otherwise succeed unaware of it. Bumping the version forces
@@ -182,6 +189,9 @@ class DayService:
         weather_data = dict_to_snake(day_data["weather"]) if day_data.get("weather") else None
         sea_data = dict_to_snake(day_data["sea"]) if day_data.get("sea") else None
 
+        itinerary = db.session.query(Itinerary).filter_by(id=existing_day.itinerary_id).first()
+        trip = db.session.get(Trip, itinerary.trip_id) if itinerary and itinerary.trip_id else None
+
         # Update only whitelisted scalar fields
         boundary_changed = False
         for field in DayService._MUTABLE_FIELDS:
@@ -190,14 +200,19 @@ class DayService:
                 value = day_data[key]
                 if field == "date" and isinstance(value, str):
                     value = date.fromisoformat(value)
+                # A date the day already carries is let through: data older than this rule may
+                # hold a day the trip does not cover, and saving it again must not be refused.
+                if field == "date" and trip and value is not None and value != existing_day.date:
+                    require_within_trip(trip, value)
                 setattr(existing_day, field, value)
                 if field in ("start_point_id", "end_point_id"):
                     boundary_changed = True
 
-        if boundary_changed:
-            itinerary = db.session.query(Itinerary).filter_by(id=existing_day.itinerary_id).first()
-            if itinerary:
-                bump_route_version(itinerary)
+        if trip and "date" in day_data:
+            fill_missing_trip_dates(trip)
+
+        if boundary_changed and itinerary:
+            bump_route_version(itinerary)
 
         # Handle weather update/creation
         if has_weather_key:

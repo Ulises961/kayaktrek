@@ -21,6 +21,7 @@ from Models.trip_requirement import TripRequirement
 from Services.Utils.route_distance import compute_total_miles
 from Services.Utils.point_ordering import chain_in_order, walk_linked_list
 from Services.Utils.timezone_utils import resolve_timezone
+from Services.Utils.trip_dates import clear_day_dates_left_outside
 from Api.seed import DEFAULT_TRIP_REQUIREMENTS, seed_member_packing
 from Services.catalog_item_service import CatalogItemService
 from Services.itinerary_service import ItineraryService
@@ -318,6 +319,9 @@ class TripService:
                 if field in ("date_from", "date_to") and isinstance(value, str):
                     value = date.fromisoformat(value)
                 setattr(existing_trip, field, value)
+
+        if "dateFrom" in trip_data or "dateTo" in trip_data:
+            clear_day_dates_left_outside(existing_trip)
 
         try:
             db.session.commit()
