@@ -26,10 +26,7 @@ from Resources.trip_resource import TRIP_ENDPOINT
 SUMMARY = f"{PENDING_REQUESTS_ENDPOINT}/summary"
 
 
-@pytest.fixture(autouse=True)
-def _clean(user_1, user_2):
-    """Social-graph and log rows persist in the session schema; clear after each test."""
-    yield
+def _clear_social_rows(user_1, user_2):
     db.session.query(Notification).delete()
     db.session.query(EndorsementRequest).delete()
     db.session.query(Block).delete()
@@ -38,6 +35,17 @@ def _clean(user_1, user_2):
         synchronize_session=False
     )
     db.session.commit()
+
+
+@pytest.fixture(autouse=True)
+def _clean(user_1, user_2):
+    """Social-graph, notification and log rows persist in the session schema, and other files
+    accepting connections leave notifications for the same two users. Clear before each test, so
+    the counts here do not depend on which file ran earlier on the worker, and after it, so
+    nothing here leaks into the next."""
+    _clear_social_rows(user_1, user_2)
+    yield
+    _clear_social_rows(user_1, user_2)
 
 
 @pytest.fixture
