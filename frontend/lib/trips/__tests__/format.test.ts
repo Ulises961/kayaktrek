@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { daysBetween, formatDateRange, tripDayLabel } from "../format"
+import { daysBetween, endDateAfterStartChange, formatDateRange, tripDayLabel } from "../format"
 import { TRIP_STATE } from "@/lib/dtos/trip"
 import { addDaysIso, todayIso } from "@/lib/utils/date"
 
@@ -12,6 +12,23 @@ describe("daysBetween", () => {
 
   it("returns 1 for the same date (a single-day trip)", () => {
     expect(daysBetween("2026-07-01", "2026-07-01")).toBe(1)
+  })
+})
+
+describe("endDateAfterStartChange", () => {
+  it("keeps an end that is still on or after the new start", () => {
+    expect(endDateAfterStartChange("2026-07-03", "2026-07-05")).toBe("2026-07-05")
+    expect(endDateAfterStartChange("2026-07-05", "2026-07-05")).toBe("2026-07-05")
+  })
+
+  it("clears an end the new start has moved past, so the dates never cross", () => {
+    expect(endDateAfterStartChange("2026-07-20", "2026-07-05")).toBe("")
+  })
+
+  it("has nothing to keep or clear when there was no end", () => {
+    expect(endDateAfterStartChange("2026-07-20", "")).toBe("")
+    expect(endDateAfterStartChange("2026-07-20", null)).toBe("")
+    expect(endDateAfterStartChange("2026-07-20", undefined)).toBe("")
   })
 })
 

@@ -89,6 +89,34 @@ describe("NewTripDialog", () => {
     })
   })
 
+  describe("moving the start past the end", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 8, 15, 10, 0) })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it("clears the end date instead of leaving two dates that cross", async () => {
+      vi.mocked(createTrip).mockResolvedValue({ success: true, tripId: "new-id" })
+      await openDialog()
+      await userEvent.click(screen.getByLabelText(/from/i))
+      await userEvent.click(screen.getByRole("button", { name: /September 20th,/ }))
+      await userEvent.click(screen.getByLabelText(/to/i))
+      await userEvent.click(screen.getByRole("button", { name: /September 22nd,/ }))
+
+      await userEvent.click(screen.getByLabelText(/from/i))
+      await userEvent.click(screen.getByRole("button", { name: /September 25th,/ }))
+      await userEvent.click(screen.getByRole("button", { name: /^create$/i }))
+
+      await waitFor(() =>
+        expect(createTrip).toHaveBeenCalledWith(
+          expect.objectContaining({ dateFrom: "2026-09-25", dateTo: undefined }),
+        ),
+      )
+    })
+  })
+
   it("calls createTrip with the entered values on submit", async () => {
     vi.mocked(createTrip).mockResolvedValue({ success: true, tripId: "new-id" })
     await openDialog()

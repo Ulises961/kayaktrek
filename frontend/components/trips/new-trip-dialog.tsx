@@ -14,6 +14,7 @@ import { Dialog, DialogTrigger, DialogFooter } from "@/components/ui/dialog"
 import { AccentDialogContent } from "@/components/common/accent-dialog"
 import { Label } from "@/components/ui/label"
 import { DatePicker } from "@/components/common/date-picker"
+import { endDateAfterStartChange } from "@/lib/trips/format"
 import { todayIso } from "@/lib/utils/date"
 import { KayakIcon, PlusIcon } from "lucide-react"
 
@@ -26,6 +27,8 @@ export function NewTripDialog() {
     register,
     handleSubmit,
     setError,
+    setValue,
+    getValues,
     reset,
     control,
     formState: { errors },
@@ -96,7 +99,10 @@ export function NewTripDialog() {
                   <DatePicker
                     id="dateFrom"
                     value={field.value}
-                    onChange={field.onChange}
+                    onChange={(date) => {
+                      field.onChange(date)
+                      setValue("dateTo", endDateAfterStartChange(date, getValues("dateTo")))
+                    }}
                     disabled={isPending}
                     minDate={todayIso()}
                   />
