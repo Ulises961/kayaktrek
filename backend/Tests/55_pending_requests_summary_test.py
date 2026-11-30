@@ -26,10 +26,7 @@ from Resources.trip_resource import TRIP_ENDPOINT
 SUMMARY = f"{PENDING_REQUESTS_ENDPOINT}/summary"
 
 
-@pytest.fixture(autouse=True)
-def _clean(user_1, user_2):
-    """Social-graph and log rows persist in the session schema; clear after each test."""
-    yield
+def _clear_social_graph(user_1, user_2):
     db.session.query(Notification).delete()
     db.session.query(EndorsementRequest).delete()
     db.session.query(Block).delete()
@@ -38,6 +35,18 @@ def _clean(user_1, user_2):
         synchronize_session=False
     )
     db.session.commit()
+
+
+@pytest.fixture(autouse=True)
+def _clean(user_1, user_2):
+    """Social-graph and log rows persist in the session schema, shared with whichever files
+    ran earlier on this worker (`--dist=loadfile` assigns files by core count, so which ones
+    differs between runners). Clear before as well as after: the badge counts are the whole
+    subject here, and a row another file left behind turns "nothing is waiting" into a failure
+    that only appears on some machines."""
+    _clear_social_graph(user_1, user_2)
+    yield
+    _clear_social_graph(user_1, user_2)
 
 
 @pytest.fixture

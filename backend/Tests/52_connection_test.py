@@ -8,13 +8,20 @@ import pytest
 
 from Api.database import db
 from Models.connection import Connection, ConnectionStatusType
+from Models.notification import Notification
 from Resources.connection_resource import CONNECTION_ENDPOINT
 
 
 @pytest.fixture(autouse=True)
 def _clean_connections():
-    """Connections persist in the session-scoped schema; clear after each test."""
+    """Connections persist in the session-scoped schema; clear after each test.
+
+    Accepting a request also writes a notification for the requester, which would otherwise
+    outlive the test and show up in the inbox-badge counts of whichever file runs next on
+    this worker.
+    """
     yield
+    db.session.query(Notification).delete()
     db.session.query(Connection).delete()
     db.session.commit()
 
