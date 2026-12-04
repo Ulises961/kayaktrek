@@ -177,6 +177,12 @@ server {
     # upload failures show a 413.
     client_max_body_size 20m;
 
+    # Every request arrives from cloudflared on loopback, so without these two lines the app
+    # sees one visitor, 127.0.0.1, and counts every rate limit against it. Cloudflare names
+    # the real address; it is believed only from loopback.
+    set_real_ip_from 127.0.0.1;
+    real_ip_header   CF-Connecting-IP;
+
     if (-f /var/www/kayak-maintenance/maintenance.flag) { return 503; }
     error_page 503 @maintenance;
     location @maintenance {
@@ -206,6 +212,10 @@ server {
     ssl_certificate     /etc/letsencrypt/live/kayak.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/kayak.example.com/privkey.pem;
     ssl_protocols       TLSv1.2 TLSv1.3;
+
+    # As on the API block above: the visitor's address, not cloudflared's.
+    set_real_ip_from 127.0.0.1;
+    real_ip_header   CF-Connecting-IP;
 
     if (-f /var/www/kayak-maintenance/maintenance.flag) { return 503; }
     error_page 503 @maintenance;

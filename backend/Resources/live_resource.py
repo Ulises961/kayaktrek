@@ -5,7 +5,6 @@ from typing import Optional
 
 from flask import Blueprint, Response, abort, current_app, g, jsonify, request, stream_with_context
 from flask.typing import ResponseReturnValue
-from flask_limiter.util import get_remote_address
 from marshmallow import ValidationError
 from sqlalchemy.exc import NoResultFound
 import logging
@@ -20,6 +19,7 @@ from Services.live_position_service import LivePositionService
 from Services.live_stream_service import LiveStreamService
 from Services.trip_change_service import TripChangeService
 from Services.trip_service import TripService
+from Services.Utils.client_identity import client_address
 from Tasks.expedition_log_task import generate_trip_day_logs
 
 logger = logging.getLogger(__name__)
@@ -42,8 +42,8 @@ _LIVE_STREAM_RATE_LIMIT = os.getenv("LIVE_STREAM_RATE_LIMIT", "10 per minute")
 
 # The change poll's limit. A visible trip page polls every ~7 s, about nine requests a minute,
 # and someone with a few trips open is a few times that; this blocks a runaway loop, not a
-# person. Keyed on the user, never the address: the droplet's nginx does not restore the
-# visitor's IP from Cloudflare, so an address key could be one key for every visitor.
+# person. Keyed on the user, never the address alone: people behind one network share an
+# address, and a deployment that does not pass visitor addresses through has only one.
 _CHANGES_POLL_RATE_LIMIT = os.getenv("TRIP_CHANGES_POLL_RATE_LIMIT", "120 per minute")
 
 
@@ -214,7 +214,7 @@ def close_day(id: str) -> ResponseReturnValue:
 
 
 @live_api.route("/story/<string:token>/stream", methods=["GET"])
-@limiter.limit(_LIVE_STREAM_RATE_LIMIT, key_func=get_remote_address)
+@limiter.limit(_LIVE_STREAM_RATE_LIMIT, key_func=client_address)
 def story_stream(token: str) -> ResponseReturnValue:
     """Public, unauthenticated live layer on the story share link. 404 no-oracle:
     unknown token, tokenless/standalone itinerary, no trip, or trip not happening are
@@ -280,7 +280,7 @@ def post_stream_ticket(id: str) -> ResponseReturnValue:
 
 
 @live_api.route("/trip/<string:id>/stream", methods=["GET"])
-@limiter.limit(_LIVE_STREAM_RATE_LIMIT, key_func=get_remote_address)
+@limiter.limit(_LIVE_STREAM_RATE_LIMIT, key_func=client_address)
 def trip_stream(id: str) -> ResponseReturnValue:
     """Crew stream: accepts either a normal access token (the web frontend only ever
     sends a ticket) or a short-lived stream ticket, checked in that order. Undecorated because path 2 must succeed with no Authorization
@@ -380,7 +380,7 @@ def _changes_caller(trip_id: str) -> Optional[str]:
 
 def _changes_rate_key() -> str:
     user_id = _changes_caller((request.view_args or {}).get("id", ""))
-    return f"user:{user_id}" if user_id is not None else f"ip:{get_remote_address()}"
+    return f"user:{user_id}" if user_id is not None else f"ip:{client_address()}"
 
 
 @live_api.route("/trip/<string:id>/changes", methods=["GET"])

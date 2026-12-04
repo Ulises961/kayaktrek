@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { API_URL, API_PREFIX, SSE_URL } from "@/lib/api/config"
+import { forwardedClientHeaders } from "@/lib/auth/forwarded-headers"
 
 const IS_PRODUCTION = process.env.NODE_ENV === "production"
 
@@ -124,11 +125,12 @@ export function buildCsp(nonce: string, isDev: boolean): string {
 // fail on every call (fixed alongside this).
 async function tryRefresh(
   refreshToken: string,
+  incoming: Headers,
 ): Promise<{ accessToken: string; refreshToken: string } | null> {
   try {
     const res = await fetch(`${API_URL}${API_PREFIX}/auth/refresh`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...forwardedClientHeaders(incoming) },
       body: JSON.stringify({ refresh_token: refreshToken }),
     })
     if (!res.ok) return null
@@ -168,7 +170,7 @@ export async function proxy(request: NextRequest) {
     const token = request.cookies.get("access_token")?.value
     if (!token || isTokenExpired(token)) {
       const refreshToken = request.cookies.get("refresh_token")?.value
-      refreshed = refreshToken ? await tryRefresh(refreshToken) : null
+      refreshed = refreshToken ? await tryRefresh(refreshToken, request.headers) : null
 
       if (!refreshed) {
         const loginUrl = new URL("/login", request.url)

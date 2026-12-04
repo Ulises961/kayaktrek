@@ -26,6 +26,12 @@ export type AuthResult =
       fieldErrors?: ReturnType<typeof z.treeifyError>
     }
 
+// These calls leave from our server, so they carry the browser's identity along: it labels
+// the session being opened, and keeps one visitor's attempts from spending everyone's limit.
+async function jsonHeaders(): Promise<Record<string, string>> {
+  return { "Content-Type": "application/json", ...(await clientIdentityHeaders()) }
+}
+
 async function setAuthCookies(accessToken: string, refreshToken: string) {
   const cookieStore = await cookies()
   cookieStore.set("access_token", accessToken, {
@@ -66,9 +72,7 @@ export async function login(
   try {
     res = await fetch(`${API_URL}${API_PREFIX}/auth/login`, {
       method: "POST",
-      // Without these the session this call opens is labelled from *our* request — Node's
-      // User-Agent and the server's location — so every web device read "Unknown device".
-      headers: { "Content-Type": "application/json", ...(await clientIdentityHeaders()) },
+      headers: await jsonHeaders(),
       body: JSON.stringify({ mail, pwd: password }),
     })
   } catch {
@@ -179,7 +183,7 @@ export async function register(
   try {
     res = await fetch(`${API_URL}${API_PREFIX}/auth/register`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await jsonHeaders(),
       body: JSON.stringify(body),
     })
   } catch {
@@ -224,7 +228,7 @@ export async function forgotPassword(
   try {
     await fetch(`${API_URL}${API_PREFIX}/auth/forgot-password`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await jsonHeaders(),
       body: JSON.stringify({ mail: parsed.data.mail }),
     })
   } catch {
@@ -252,7 +256,7 @@ export async function resendVerification(
   try {
     res = await fetch(`${API_URL}${API_PREFIX}/auth/resend-verification`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await jsonHeaders(),
       body: JSON.stringify({ mail: parsed.data.mail }),
     })
   } catch {
@@ -286,7 +290,7 @@ export async function resetPassword(
   try {
     res = await fetch(`${API_URL}${API_PREFIX}/auth/reset-password`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await jsonHeaders(),
       body: JSON.stringify({ token: parsed.data.token, pwd: parsed.data.password }),
     })
   } catch {
@@ -313,7 +317,7 @@ export async function verifyAccount(token: string): Promise<AuthResult> {
   try {
     res = await fetch(`${API_URL}${API_PREFIX}/auth/verify`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await jsonHeaders(),
       body: JSON.stringify({ token }),
     })
   } catch {
@@ -340,6 +344,7 @@ export async function cancelDeletion(token: string): Promise<AuthResult> {
       `${API_URL}${API_PREFIX}/user/me/deletion-request?token=${encodeURIComponent(token)}`,
       {
         method: "DELETE",
+        headers: await clientIdentityHeaders(),
       },
     )
   } catch {
@@ -361,7 +366,7 @@ export async function resendDeletionCancel(mail: string): Promise<AuthResult> {
   try {
     await fetch(`${API_URL}${API_PREFIX}/auth/resend-deletion-cancel`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await jsonHeaders(),
       body: JSON.stringify({ mail }),
     })
   } catch {
@@ -381,7 +386,10 @@ async function endSession(endpoint: "/auth/logout" | "/auth/logout-all") {
     try {
       await fetch(`${API_URL}${API_PREFIX}${endpoint}`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${accessToken}` },
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          ...(await clientIdentityHeaders()),
+        },
       })
     } catch {
       // ignore — cookies are cleared below regardless
@@ -416,11 +424,7 @@ async function exchangeRefreshToken(refreshToken: string): Promise<TokenPair | n
   try {
     res = await fetch(`${API_URL}${API_PREFIX}/auth/refresh`, {
       method: "POST",
-      // Forwarded here too, for two reasons: the backend re-resolves the location on every
-      // refresh, so without them a session's location was rewritten to the server's every
-      // fifteen minutes — and it now heals a missing device label the same way, which is
-      // what clears "Unknown device" from sessions opened before any of this existed.
-      headers: { "Content-Type": "application/json", ...(await clientIdentityHeaders()) },
+      headers: await jsonHeaders(),
       body: JSON.stringify({ refresh_token: refreshToken }),
     })
   } catch {

@@ -1,4 +1,5 @@
 import { API_URL, API_PREFIX } from "@/lib/api/config"
+import { clientIdentityHeaders } from "@/lib/auth/client-identity"
 import { AuthCard, AuthCardHeading } from "@/components/auth/auth-card"
 import Link from "next/link"
 
@@ -21,11 +22,14 @@ export default async function VerifyEmailChangePage({
   let success = false
   let errorMessage = "This confirmation link is invalid or has expired."
 
+  const forwarded = await clientIdentityHeaders()
+
   try {
     const res = await fetch(
       `${API_URL}${API_PREFIX}/auth/verify-email-change?token=${encodeURIComponent(token)}`,
       {
         cache: "no-store",
+        headers: forwarded,
       },
     )
     if (res.ok) {

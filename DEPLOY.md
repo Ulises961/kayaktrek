@@ -743,17 +743,36 @@ keeps polling and only a password-protected provider needs re-entry. Keep it in 
 manager alongside `JWT_SECRET_KEY`. Rotating it invalidates every stored password, so rotate only
 with re-entry in mind.
 
-## Session device and location labels
+## Visitor addresses and rate limits
 
-Optional, and only affects what the "Your devices" list can say. Unset, the list still works —
-every web session simply reads "Unknown device", which is what it did before this existed.
+Rate limits (login, registration, password reset, public share links) are counted per visitor
+address. Behind Cloudflare Tunnel nginx sees only `127.0.0.1`, so two things are needed, and
+without either one that traffic shares a single limit that any bot can use up:
 
-Web sign-in and refresh reach the backend from a Next server action, so the request it sees
-carries Node's User-Agent and this machine's address. The frontend forwards the browser's own
-under `X-Client-User-Agent` and `X-Client-City`/`-Region`/`-Country`, and proves they came from
-us with a shared secret. **Without that proof the backend ignores them entirely** — otherwise
-anyone calling the API directly could choose how their session appears in the one list a
-paddler would use to spot a session that is not theirs.
+1. **Direct API traffic (mobile, `EventSource`)** — the `api.` and `live.` server blocks carry
+   `set_real_ip_from 127.0.0.1;` and `real_ip_header CF-Connecting-IP;`
+   (`nginx/kayak-expedition-planner.conf.template`). nginx config is not deployed by any
+   script: add the lines to the installed file by hand, then
+   `sudo nginx -t && sudo systemctl reload nginx`.
+2. **Web traffic** — it reaches the API from the Next server, which forwards the browser's
+   address with `CLIENT_FORWARDING_SECRET` (below).
+
+To check the nginx half, read `docker logs --tail 20 kayak_backend`: apart from the health
+checks, the first column should no longer be `127.0.0.1` (web traffic shows this machine's own
+public address there). To check the web half, sign in on the web and look at Settings → Your
+devices: a named browser means the secret is in place, "Unknown device" means it is not.
+
+## Web visitor identity: addresses and session labels
+
+Web calls reach the backend from the Next server, so the request it sees carries Node's
+User-Agent and this machine's address. The frontend forwards the browser's own under
+`X-Client-User-Agent`, `X-Client-IP` and `X-Client-City`/`-Region`/`-Country`, and proves they
+came from us with a shared secret. **Without that proof the backend ignores them entirely** —
+otherwise anyone calling the API directly could dodge a rate limit, or choose how their session
+appears in the one list a paddler would use to spot a session that is not theirs.
+
+Unset, nothing breaks visibly: every web session reads "Unknown device", and every web visitor
+shares one rate limit.
 
 `CLIENT_FORWARDING_SECRET` is any high-entropy string, and must be **identical** on `backend`
 and `frontend`:

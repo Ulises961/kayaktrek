@@ -2,6 +2,7 @@ import { AlertTriangleIcon, AnchorIcon } from "lucide-react"
 import { ChartHeaderBar } from "@/components/common/chart-header"
 import { FloatPlanSnapshotSchema } from "@/lib/dtos/float-plan-snapshot"
 import { API_URL, API_PREFIX } from "@/lib/api/config"
+import { clientIdentityHeaders } from "@/lib/auth/client-identity"
 import { formatDayDate } from "@/lib/utils/date"
 import { formatDateRange } from "@/lib/trips/format"
 import { PageHeading } from "@/components/common/page-heading"
@@ -16,9 +17,13 @@ import { UNLISTED } from "@/lib/seo/robots"
 export const metadata = UNLISTED
 
 async function fetchSnapshot(token: string) {
+  // Outside the try: reading the request signals Next to render per request, by throwing.
+  const forwarded = await clientIdentityHeaders()
   try {
     const res = await fetch(`${API_URL}${API_PREFIX}/float-plan/public/${token}`, {
       cache: "no-store",
+      // Limited per viewer: one noisy visitor must not lock a shore contact out.
+      headers: forwarded,
     })
     if (!res.ok) return null
     const raw = await res.json()

@@ -1,16 +1,20 @@
-"""Coarse device and origin labels for the sessions list.
+"""Who a request is really from: the caller's address for rate limiting, and the coarse
+device and origin labels for the sessions list.
 
 Both labels answer one question — "was that me?" — so both are deliberately lossy.
 The raw User-Agent is never persisted, and neither is the client's IP address: the
 location is resolved from Cloudflare's request headers at write time and only the
-resulting text is kept.
+resulting text is kept. An address is otherwise only a rate-limit key, which expires
+with its window.
 """
 import hmac
+import ipaddress
 import os
 import re
 from typing import Optional
 
 from flask import request
+from flask_limiter.util import get_remote_address
 
 from Services.Utils.country_names import country_name
 
@@ -25,6 +29,7 @@ _FORWARDED_USER_AGENT = "X-Client-User-Agent"
 _FORWARDED_CITY = "X-Client-City"
 _FORWARDED_REGION = "X-Client-Region"
 _FORWARDED_COUNTRY = "X-Client-Country"
+_FORWARDED_ADDRESS = "X-Client-IP"
 
 # Matched in order — the first hit wins, so more specific tokens come first
 # (Edge before Chrome, since Edge sends both; iPad/iPhone before Safari/Mac).
@@ -64,6 +69,20 @@ def _forwarding_is_proven() -> bool:
     if not secret:
         return False
     return hmac.compare_digest(request.headers.get(_FORWARDED_PROOF, ""), secret)
+
+
+def client_address() -> str:
+    """The address a rate limit is keyed on.
+
+    A web request arrives from our own Next server, so the browser's address is the one it
+    forwards, believed only with the shared secret. Anything else is the peer address.
+    """
+    if _forwarding_is_proven():
+        try:
+            return str(ipaddress.ip_address(request.headers.get(_FORWARDED_ADDRESS, "")))
+        except ValueError:
+            pass
+    return get_remote_address()
 
 
 def _app_device_label(user_agent: str) -> Optional[str]:

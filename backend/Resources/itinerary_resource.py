@@ -3,7 +3,6 @@ from typing import cast
 import logging
 from flask import Blueprint, g, jsonify, request, abort, Response
 from flask.typing import ResponseReturnValue
-from flask_limiter.util import get_remote_address
 from werkzeug.exceptions import HTTPException
 from marshmallow import ValidationError
 from sqlalchemy.exc import IntegrityError, NoResultFound
@@ -19,6 +18,7 @@ from Services.Middleware.auth_middleware import JWTService
 from Services.Middleware.privileges_middleware import require_owner, check_resource_ownership
 from Services.itinerary_service import ItineraryService, PointOrderMismatchError
 from Services.trip_change_service import TripChangeService
+from Services.Utils.client_identity import client_address
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +47,7 @@ def get_all_itineraries() -> ResponseReturnValue:
 
 
 @itinerary_api.route("/explore", methods=["GET"])
-@limiter.limit("30 per minute", key_func=get_remote_address)
+@limiter.limit("30 per minute", key_func=client_address)
 def get_explore() -> ResponseReturnValue:
     """GET /api/itinerary/explore — Unauthenticated. Filterable, paginated public-route
     discovery. Query params: page, per_page (capped 100); bbox minLat/minLng/maxLat/maxLng;
@@ -191,7 +191,7 @@ def get_public_itinerary(id: str) -> ResponseReturnValue:
 
 
 @itinerary_api.route("/story/public/<token>", methods=["GET"])
-@limiter.limit("30 per minute", key_func=get_remote_address)
+@limiter.limit("30 per minute", key_func=client_address)
 def get_story_by_token(token: str) -> ResponseReturnValue:
     """GET /api/itinerary/story/public/<token> — Unauthenticated, unlisted story link.
     ---

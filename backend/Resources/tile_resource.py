@@ -2,11 +2,11 @@ from http import HTTPStatus
 
 from flask import Blueprint, Response
 from flask.typing import ResponseReturnValue
-from flask_limiter.util import get_remote_address
 import logging
 
 from Api.limiter import limiter
 from Services.tile_service import TileService
+from Services.Utils.client_identity import client_address
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +17,7 @@ tile_api = Blueprint("tile", __name__, url_prefix=TILE_ENDPOINT)
 @tile_api.route("/<layer>/<int:z>/<int:x>/<int:y>.png", methods=["GET"])
 # Sized for one device downloading a map region at full speed, not just panning. Kept
 # bounded because the route is public and every cache miss is a request to OSM.
-@limiter.limit("3000 per minute", key_func=get_remote_address)
+@limiter.limit("3000 per minute", key_func=client_address)
 def get_tile(layer: str, z: int, x: int, y: int) -> ResponseReturnValue:
     """
     ---

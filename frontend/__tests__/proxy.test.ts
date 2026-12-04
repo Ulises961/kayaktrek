@@ -186,6 +186,23 @@ describe("proxy", () => {
       expect(JSON.parse(init.body)).toEqual({ refresh_token: "old-refresh" })
     })
 
+    it("names the browser's address on the refresh, so it is limited on its own", async () => {
+      vi.stubEnv("CLIENT_FORWARDING_SECRET", "s3cret")
+      const fetchMock = vi.fn().mockResolvedValue({ ok: false })
+      vi.stubGlobal("fetch", fetchMock)
+      const request = requestFor("/dashboard", `access_token=${expiredToken}; refresh_token=old`)
+      request.headers.set("cf-connecting-ip", "203.0.113.7")
+
+      await proxy(request)
+
+      expect(fetchMock.mock.calls[0][1].headers).toMatchObject({
+        "Content-Type": "application/json",
+        "X-Client-Forwarded": "s3cret",
+        "X-Client-IP": "203.0.113.7",
+      })
+      vi.unstubAllEnvs()
+    })
+
     it("falls back to redirecting to /login when the backend rejects the refresh token", async () => {
       vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }))
 
