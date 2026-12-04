@@ -7,6 +7,25 @@ All notable changes to this project are documented here. The format is based on
 A version here means a git tag, which is the only thing that publishes images — see
 `DEPLOY.md`. Tagging does not deploy; deploying is a separate manual step.
 
+## [1.7.1] - 2026-12-04
+
+### Security
+
+- **Rate limits are counted per visitor.** Every request looked as if it came from the same
+  address, so the limits on signing in, registering, resetting a password and opening share links
+  were shared by everyone: one noisy bot could lock other people out. Each visitor now has their
+  own.
+
+### Deploy notes
+
+- **nginx needs two lines, added by hand**, in the `api.` and `live.` server blocks of the
+  installed config: `set_real_ip_from 127.0.0.1;` and `real_ip_header CF-Connecting-IP;`, then
+  `sudo nginx -t && sudo systemctl reload nginx`. No script installs nginx config.
+- **`CLIENT_FORWARDING_SECRET` now matters for more than session labels.** Without the same value
+  on `backend` and `frontend`, every web visitor still shares one limit (`DEPLOY.md`, "Web
+  visitor identity").
+- No migration, no new variable, no forced logout.
+
 ## [1.7.0] - 2026-11-30
 
 ### Added
