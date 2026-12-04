@@ -2,12 +2,12 @@ from http import HTTPStatus
 
 from flask import Blueprint, jsonify
 from flask.typing import ResponseReturnValue
-from flask_limiter.util import get_remote_address
 from sqlalchemy.exc import NoResultFound
 import logging
 
 from Api.limiter import limiter
 from Services.logistics_service import LogisticsService
+from Services.Utils.client_identity import client_address
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +16,7 @@ float_plan_api = Blueprint("float_plan", __name__, url_prefix=FLOAT_PLAN_ENDPOIN
 
 
 @float_plan_api.route("/public/<token>", methods=["GET"])
-@limiter.limit("30 per minute", key_func=get_remote_address)
+@limiter.limit("30 per minute", key_func=client_address)
 def get_public_float_plan(token: str) -> ResponseReturnValue:
     """
     ---

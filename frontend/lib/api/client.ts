@@ -4,6 +4,7 @@ import { isRedirectError as isRedirect } from "next/dist/client/components/redir
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 import { refreshSession } from "@/lib/auth/actions"
+import { clientIdentityHeaders } from "@/lib/auth/client-identity"
 import { API_URL, API_PREFIX } from "@/lib/api/config"
 
 // Callers pass unversioned `/api/...` paths; rewrite the leading `/api` segment to
@@ -100,6 +101,7 @@ async function apiFetch(path: string, options: RequestInit = {}, retry = true): 
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(await clientIdentityHeaders()),
       ...options.headers,
     },
   })
@@ -192,6 +194,7 @@ export async function apiUpload<T>(path: string, formData: FormData, retry = tru
     body: formData,
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(await clientIdentityHeaders()),
     },
   })
   if (res.status === 401 && retry) {

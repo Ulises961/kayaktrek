@@ -1,7 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 vi.mock("next/headers", () => ({
   cookies: vi.fn(),
+  headers: vi.fn(),
 }))
 
 const { redirect } = vi.hoisted(() => ({
@@ -16,7 +17,7 @@ const { refreshSession } = vi.hoisted(() => ({
 }))
 vi.mock("@/lib/auth/actions", () => ({ refreshSession }))
 
-import { cookies } from "next/headers"
+import { cookies, headers } from "next/headers"
 import {
   apiUpload,
   apiPut,
@@ -246,6 +247,34 @@ describe("clean backend message extraction (no technical prefix when a message e
     vi.stubGlobal("fetch", fetchMock)
 
     await expect(apiGet("/api/thing/1")).rejects.toThrow("You do not have access to this trip.")
+  })
+})
+
+describe("forwarding the visitor to the backend", () => {
+  beforeEach(() => {
+    vi.stubEnv("CLIENT_FORWARDING_SECRET", "s3cret")
+    vi.mocked(headers).mockResolvedValue({
+      get: (name: string) => (name === "cf-connecting-ip" ? "203.0.113.7" : null),
+    } as unknown as Awaited<ReturnType<typeof headers>>)
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it.each([
+    ["apiGet", () => apiGet("/api/trip/1")],
+    ["apiUpload", () => apiUpload("/api/upload", new FormData())],
+  ])("%s names the browser's address", async (_name, call) => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) })
+    vi.stubGlobal("fetch", fetchMock)
+
+    await call()
+
+    expect(fetchMock.mock.calls[0][1].headers).toMatchObject({
+      Authorization: "Bearer access-token",
+      "X-Client-IP": "203.0.113.7",
+    })
   })
 })
 

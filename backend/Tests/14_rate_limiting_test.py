@@ -5,7 +5,7 @@ import pytest
 from limits.storage import MemoryStorage
 from limits.strategies import STRATEGIES
 
-from Api.limiter import limiter
+from Api.limiter import limiter, user_or_ip
 
 
 @pytest.fixture(autouse=True)
@@ -195,3 +195,48 @@ class TestReAuthRateLimit:
                 headers=auth_headers,
             )
             assert r.status_code != 429
+
+
+class TestForwardedClientAddress:
+    """Web requests reach the API from the Next.js server, so every web visitor shares one
+    peer address. The frontend names the browser's address, proved by the shared secret."""
+
+    SECRET = "s3cret-forwarding-key"
+
+    @pytest.fixture(autouse=True)
+    def forwarding_secret(self, monkeypatch):
+        monkeypatch.setenv("CLIENT_FORWARDING_SECRET", self.SECRET)
+
+    def _login(self, client, address, secret=SECRET):
+        return client.post(
+            "/api/v1/auth/login",
+            json={"mail": "nobody@example.com", "pwd": "x"},
+            headers={"X-Client-Forwarded": secret, "X-Client-IP": address},
+        )
+
+    def _exhaust(self, client, address, secret=SECRET):
+        for _ in range(10):
+            self._login(client, address, secret)
+
+    def test_each_forwarded_address_has_its_own_limit(self, client):
+        self._exhaust(client, "203.0.113.7")
+
+        assert self._login(client, "203.0.113.7").status_code == 429
+        assert self._login(client, "198.51.100.4").status_code != 429
+
+    def test_a_forwarded_address_without_the_secret_is_ignored(self, client):
+        """Otherwise a bot could name a new address per request and never be limited."""
+        self._exhaust(client, "203.0.113.7", secret="wrong")
+
+        assert self._login(client, "198.51.100.4", secret="wrong").status_code == 429
+
+    def test_a_value_that_is_not_an_address_falls_back_to_the_peer(self, client):
+        self._exhaust(client, "not-an-address")
+
+        assert self._login(client, "another-non-address").status_code == 429
+
+    def test_default_key_uses_the_forwarded_address(self, app):
+        headers = {"X-Client-Forwarded": self.SECRET, "X-Client-IP": "2001:db8::1"}
+
+        with app.test_request_context(headers=headers):
+            assert user_or_ip() == "2001:db8::1"

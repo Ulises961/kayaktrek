@@ -57,6 +57,12 @@ describe("clientIdentityHeaders", () => {
     expect(await clientIdentityHeaders()).toMatchObject({ "X-Client-Region": "Liguria" })
   })
 
+  it("forwards the browser's address, so rate limits are not shared by every web visitor", async () => {
+    withIncoming({ "cf-connecting-ip": "203.0.113.7" })
+
+    expect(await clientIdentityHeaders()).toMatchObject({ "X-Client-IP": "203.0.113.7" })
+  })
+
   it("does not use Cloudflare's own header names", async () => {
     // Cloudflare rewrites its own headers on any request it proxies, so forwarding under
     // those names would let the frontend→backend hop overwrite ours with the server's —

@@ -4,7 +4,6 @@ from uuid import UUID
 
 from flask import Blueprint, request, jsonify, abort, current_app, g
 from flask.typing import ResponseReturnValue
-from flask_limiter.util import get_remote_address
 from http import HTTPStatus
 from sqlalchemy.exc import NoResultFound
 
@@ -14,7 +13,7 @@ from Services.auth_service import AuthService
 from Services.mail_service import send_template_email
 from Services.session_service import SessionService
 from Services.user_service import UserService
-from Services.Utils.client_identity import resolve_device_label, resolve_location_label
+from Services.Utils.client_identity import client_address, resolve_device_label, resolve_location_label
 from Services.Utils.mail_address import normalize_mail
 from Services.Middleware.auth_middleware import JWTService
 
@@ -25,7 +24,7 @@ api = Blueprint("auth", __name__)
 def _resend_key() -> str:
     data = request.get_json(silent=True) or {}
     mail = data.get("mail")
-    return normalize_mail(mail) if isinstance(mail, str) and mail else get_remote_address()
+    return normalize_mail(mail) if isinstance(mail, str) and mail else client_address()
 
 
 @api.route("/api/v1/auth/login", methods=["POST"])
@@ -361,7 +360,7 @@ def verify_email_change() -> ResponseReturnValue:
 
 @api.route("/api/v1/auth/resend-verification", methods=["POST"])
 @limiter.limit("3 per hour", key_func=_resend_key)
-@limiter.limit("20 per hour", key_func=get_remote_address)
+@limiter.limit("20 per hour", key_func=client_address)
 def resend_verification() -> ResponseReturnValue:
     """
     ---
