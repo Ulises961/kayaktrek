@@ -38,6 +38,7 @@ import { DayRail } from "@mobile/components/trips/day-rail";
 import { collapsedSheetHeight, ItinerarySheet } from "@mobile/components/trips/itinerary-sheet";
 import { MapEditControl } from "@mobile/components/trips/map-edit-control";
 import { MapVelocityOverlay } from "@mobile/components/trips/map-velocity-overlay";
+import { useOverlayLayers } from "@mobile/lib/weather/use-overlay-layers";
 import { UndoSnackbar } from "@mobile/components/trips/undo-snackbar";
 import { ZoomControl } from "@mobile/components/trips/zoom-control";
 import { Screen } from "@mobile/components/ui/layout";
@@ -194,9 +195,6 @@ export default function TripMapScreen() {
   // chosen in the weather sheet's grids, so both live here, where the sheet and the
   // overlay can both reach them. 12:00 is the same representative hour the day
   // strip uses.
-  // Wind and swell are independent layers, as on web, so both can be on at once.
-  const [windOn, setWindOn] = useState(false);
-  const [swellOn, setSwellOn] = useState(false);
   const [overlayHour, setOverlayHour] = useState(12);
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   // The map's latest view, kept in a ref: it changes many times a second during a
@@ -205,6 +203,8 @@ export default function TripMapScreen() {
   const mapViewRef = useRef<MapViewState | null>(null);
   const cameraRef = useRef<CameraRef>(null);
   const mapRef = useRef<MapRef>(null);
+  // Wind and swell are independent layers, as on web, and both start on (see the hook).
+  const { windOn, swellOn, toggleWind, toggleSwell } = useOverlayLayers(seedMapView);
   const router = useRouter();
   const dismissLastMove = useCallback(() => setLastMove(null), []);
 
@@ -623,16 +623,6 @@ export default function TripMapScreen() {
       .catch(() => undefined);
   }
 
-  function handleWindToggle() {
-    if (!windOn) seedMapView();
-    setWindOn(!windOn);
-  }
-
-  function handleSwellToggle() {
-    if (!swellOn) seedMapView();
-    setSwellOn(!swellOn);
-  }
-
   function handleRegionChange(event: { nativeEvent: MapViewState }) {
     handleRegionMoving(event);
     setZoom(event.nativeEvent.zoom);
@@ -770,6 +760,9 @@ export default function TripMapScreen() {
             ref={mapRef}
             mapStyle={MAP_STYLE}
             style={{ flex: 1 }}
+            // The layers start on, so the overlay needs the view once the map is up, before
+            // any gesture has reported one.
+            onDidFinishLoadingMap={seedMapView}
             onRegionIsChanging={handleRegionMoving}
             onRegionDidChange={handleRegionChange}
             onPress={(event) => void handleMapPress(event)}
@@ -902,8 +895,8 @@ export default function TripMapScreen() {
             dayPositions={selectedDayPositions}
             windOn={windOn}
             swellOn={swellOn}
-            onWindToggle={handleWindToggle}
-            onSwellToggle={handleSwellToggle}
+            onWindToggle={toggleWind}
+            onSwellToggle={toggleSwell}
             hour={overlayHour}
             viewRef={mapViewRef}
             size={mapSize}

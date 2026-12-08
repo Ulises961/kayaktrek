@@ -11,9 +11,16 @@ type Reading = OwnPosition | null
 // long as the process, which is how long the paddler's answer should hold.
 let refusedSinceOpen = false
 
+// Starts are taken one at a time. The phone's dialog stays open while a start is waiting on it, and a
+// second start made meanwhile (the map mounting again, the screen regaining focus) is a second
+// request, so a second dialog. Queued behind the first, it runs after the answer is known and, when
+// the answer was no, finds the flag set and does not ask.
+let lastStart: Promise<void> = Promise.resolve()
+
 /** Forget the answer, as a fresh process does. Tests use it to start from the app being reopened. */
 export function forgetLocationDecision() {
   refusedSinceOpen = false
+  lastStart = Promise.resolve()
 }
 
 // Where this phone is, from its own fixes, for the "you" marker on the map. A foreground watch that
@@ -58,7 +65,7 @@ export function useOwnPosition(enabled: boolean): OwnPosition | null {
         // was refused.
       }
     }
-    void watch()
+    lastStart = lastStart.then(watch)
 
     return () => {
       cancelled = true

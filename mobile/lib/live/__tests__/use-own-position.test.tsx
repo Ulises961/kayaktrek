@@ -130,6 +130,26 @@ describe("useOwnPosition", () => {
       expect(location.watchPositionAsync).toHaveBeenCalledTimes(1)
     })
 
+    // The phone's dialog is still open when a second screen asks (the trip opens, the map mounts,
+    // the layout re-renders): both used to start their own request, and the paddler saw the dialog
+    // once per request. The second now waits for the first one's answer.
+    it("asks once when a second request starts while the first dialog is still open", async () => {
+      let refuse: (reason: Error) => void = () => undefined
+      location.watchPositionAsync.mockImplementationOnce(
+        () => new Promise<Location.LocationSubscription>((_resolve, reject) => (refuse = reject)),
+      )
+
+      await renderHook(() => useOwnPosition(true))
+      await waitFor(() => expect(location.watchPositionAsync).toHaveBeenCalledTimes(1))
+      await renderHook(() => useOwnPosition(true))
+      await act(async () => undefined)
+      expect(location.watchPositionAsync).toHaveBeenCalledTimes(1)
+
+      await act(async () => refuse(new Error("Location settings are not satisfied")))
+
+      expect(location.watchPositionAsync).toHaveBeenCalledTimes(1)
+    })
+
     it("asks again once the app has been closed and reopened", async () => {
       const first = await renderHook(() => useOwnPosition(true))
       await waitFor(() => expect(location.watchPositionAsync).toHaveBeenCalledTimes(1))

@@ -8,7 +8,7 @@ import { useIsFocused } from "expo-router"
 import { getSession } from "@mobile/lib/auth/session"
 import { crewMarkerLabel, STALE_AFTER_MS } from "@mobile/lib/live/crew-position-label"
 import { useCrewPositions } from "@mobile/lib/live/use-crew-positions"
-import { useOwnPosition } from "@mobile/lib/live/use-own-position"
+import { useOwnPositionValue } from "@mobile/lib/live/own-position-context"
 
 import { CrewPositionMarkers } from "../crew-position-markers"
 
@@ -27,7 +27,7 @@ jest.mock("@maplibre/maplibre-react-native", () => ({
 jest.mock("expo-router", () => ({ useIsFocused: jest.fn() }))
 jest.mock("@mobile/lib/auth/session", () => ({ getSession: jest.fn() }))
 jest.mock("@mobile/lib/live/use-crew-positions", () => ({ useCrewPositions: jest.fn() }))
-jest.mock("@mobile/lib/live/use-own-position", () => ({ useOwnPosition: jest.fn() }))
+jest.mock("@mobile/lib/live/own-position-context", () => ({ useOwnPositionValue: jest.fn() }))
 
 const NOW = Date.parse("2026-11-06T10:30:00Z")
 
@@ -50,7 +50,7 @@ beforeEach(() => {
   jest.mocked(getSession).mockResolvedValue({ userId: "me", email: "me@example.com" })
   jest.mocked(useIsFocused).mockReturnValue(true)
   jest.mocked(useCrewPositions).mockReturnValue([])
-  jest.mocked(useOwnPosition).mockReturnValue(null)
+  jest.mocked(useOwnPositionValue).mockReturnValue(null)
 })
 
 afterEach(() => {
@@ -58,21 +58,19 @@ afterEach(() => {
 })
 
 describe("CrewPositionMarkers", () => {
-  it("polls and watches only while the trip is under way", async () => {
+  it("polls only while the trip is under way", async () => {
     await render(<CrewPositionMarkers tripId="trip-1" live={false} />)
 
     expect(useCrewPositions).toHaveBeenCalledWith("trip-1", false)
-    expect(useOwnPosition).toHaveBeenCalledWith(false)
     expect(screen.queryByTestId(/^annotation-/)).toBeNull()
   })
 
-  it("stops polling and watching while another screen is on top of the map", async () => {
+  it("stops polling while another screen is on top of the map", async () => {
     jest.mocked(useIsFocused).mockReturnValue(false)
 
     await render(<CrewPositionMarkers tripId="trip-1" live />)
 
     expect(useCrewPositions).toHaveBeenCalledWith("trip-1", false)
-    expect(useOwnPosition).toHaveBeenCalledWith(false)
   })
 
   it("puts each crew member on the map where they were last heard, labelled with name and age", async () => {
@@ -137,7 +135,7 @@ describe("CrewPositionMarkers", () => {
   })
 
   it("draws the paddler's own marker at the phone's own fix", async () => {
-    jest.mocked(useOwnPosition).mockReturnValue({ latitude: 43.5, longitude: 13.6, accuracyM: 5 })
+    jest.mocked(useOwnPositionValue).mockReturnValue({ latitude: 43.5, longitude: 13.6, accuracyM: 5 })
 
     await render(<CrewPositionMarkers tripId="trip-1" live />)
 
