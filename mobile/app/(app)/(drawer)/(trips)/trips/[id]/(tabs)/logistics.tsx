@@ -3,14 +3,9 @@ import { CarIcon, FileIcon, PlusIcon, TrashIcon, UserIcon } from "lucide-react-n
 import { useCallback, useEffect, useState } from "react"
 import { ActivityIndicator, ScrollView } from "react-native"
 
-import {
-  TRAVEL_DOCUMENT_TYPES,
-  type TravelDocument,
-  type TravelDocumentType,
-} from "@shared/dtos/travel-document"
+import type { TravelDocument, TravelDocumentFields } from "@shared/dtos/travel-document"
 import type { ShuttleVehicle } from "@shared/dtos/shuttle-vehicle"
 import type { Trip } from "@shared/dtos/trip"
-import { formatDayDate } from "@shared/utils/date"
 import { lightTokens } from "@shared/tokens"
 
 import { isOfflineError } from "@mobile/lib/api/client"
@@ -20,7 +15,6 @@ import {
   createShuttleVehicle,
   createTravelDocument,
   deleteShuttleVehicle,
-  deleteTravelDocument,
   getShuttleVehicles,
   getTravelDocuments,
   removeShuttlePassenger,
@@ -29,8 +23,8 @@ import { getTrip } from "@mobile/lib/trips/actions"
 import { Badge } from "@mobile/components/ui/badge"
 import { Button } from "@mobile/components/ui/button"
 import { Card, CardContent } from "@mobile/components/ui/card"
-import { DocumentDetails } from "@mobile/components/logistics/document-details"
-import { Chip } from "@mobile/components/ui/chip"
+import { DocumentCard } from "@mobile/components/logistics/document-card"
+import { DocumentAddForm } from "@mobile/components/logistics/document-form"
 import { EmptyPanel } from "@mobile/components/ui/empty-panel"
 import { Input } from "@mobile/components/ui/input"
 import { Row, Screen, Stack } from "@mobile/components/ui/layout"
@@ -43,19 +37,11 @@ import { Text } from "@mobile/components/ui/text"
 
 const header = <RouterStack.Screen options={{ title: "Logistics" }} />
 
-const TYPE_LABEL: Record<TravelDocumentType, string> = {
-  accommodation: "Accommodation",
-  transport: "Transport",
-  insurance: "Insurance",
-  permit: "Permit",
-  other: "Other",
-}
-
 // Mobile port of frontend/components/trips/tabs/logistics-tab.tsx — travel documents
 // and shuttle vehicles, matching the web `/trips/[id]/logistics` tab's own scope
 // exactly (it doesn't render shore contact either; that's Float plan's job on both
-// platforms). A document's link, notes and attached file are shown on its card
-// (components/logistics/document-details.tsx).
+// platforms). A document is an EditableCard (components/logistics/document-card.tsx): its
+// link, notes and attached file are read on it, and edited, deleted and given a file in its form.
 export default function LogisticsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const [trip, setTrip] = useState<Trip | null>(null)
@@ -122,43 +108,28 @@ export default function LogisticsScreen() {
 
   // ── Travel documents ──────────────────────────────────────────────────────
   const [docFormOpen, setDocFormOpen] = useState(false)
-  const [docType, setDocType] = useState<TravelDocumentType>("accommodation")
-  const [docName, setDocName] = useState("")
-  const [docConfirmation, setDocConfirmation] = useState("")
-  const [docUrl, setDocUrl] = useState("")
+  const [docAddError, setDocAddError] = useState<string | null>(null)
 
-  async function submitDocument() {
-    if (!docName.trim()) return
+  async function submitDocument(fields: TravelDocumentFields) {
     setBusyId("new-document")
+    setDocAddError(null)
     try {
-      const doc = await createTravelDocument(id, {
-        type: docType,
-        name: docName.trim(),
-        confirmationNumber: docConfirmation.trim() || undefined,
-        url: docUrl.trim() || undefined,
-      })
+      const doc = await createTravelDocument(id, fields)
       setDocuments((prev) => (prev ? [...prev, doc] : [doc]))
-      setDocName("")
-      setDocConfirmation("")
-      setDocUrl("")
       setDocFormOpen(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add document.")
+      setDocAddError(err instanceof Error ? err.message : "Failed to add document.")
     } finally {
       setBusyId(null)
     }
   }
 
-  async function removeDocument(documentId: string) {
-    setBusyId(documentId)
-    try {
-      await deleteTravelDocument(documentId)
-      setDocuments((prev) => (prev ? prev.filter((d) => d.id !== documentId) : prev))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete document.")
-    } finally {
-      setBusyId(null)
-    }
+  function replaceDocument(changed: TravelDocument) {
+    setDocuments((prev) => (prev ? prev.map((d) => (d.id === changed.id ? changed : d)) : prev))
+  }
+
+  function dropDocument(documentId: string) {
+    setDocuments((prev) => (prev ? prev.filter((d) => d.id !== documentId) : prev))
   }
 
   // ── Shuttle vehicles ──────────────────────────────────────────────────────
@@ -301,34 +272,15 @@ export default function LogisticsScreen() {
 
           {docFormOpen && (
             <Card>
-              <CardContent className="gap-3">
-                <Row className="flex-wrap gap-2">
-                  {TRAVEL_DOCUMENT_TYPES.map((t) => (
-                    <Chip key={t} active={docType === t} onPress={() => setDocType(t)}>
-                      {TYPE_LABEL[t]}
-                    </Chip>
-                  ))}
-                </Row>
-                <Input placeholder="Name (e.g. Ferry booking)" value={docName} onChangeText={setDocName} />
-                <Input
-                  placeholder="Confirmation number (optional)"
-                  value={docConfirmation}
-                  onChangeText={setDocConfirmation}
-                />
-                <Input placeholder="Booking link (optional)" value={docUrl} onChangeText={setDocUrl} />
-                <Row className="gap-2">
-                  <Button
-                    className="flex-1"
-                    disabled={!docName.trim() || busyId === "new-document"}
-                    onPress={() => void submitDocument()}
-                  >
-                    Add document
-                  </Button>
-                  <Button variant="outline" onPress={() => setDocFormOpen(false)}>
-                    Cancel
-                  </Button>
-                </Row>
-              </CardContent>
+              <DocumentAddForm
+                submitting={busyId === "new-document"}
+                error={docAddError}
+                onSubmit={(fields) => void submitDocument(fields)}
+                onCancel={() => {
+                  setDocFormOpen(false)
+                  setDocAddError(null)
+                }}
+              />
             </Card>
           )}
 
@@ -341,47 +293,14 @@ export default function LogisticsScreen() {
           ) : (
             <Stack className="gap-2">
               {documents.map((doc) => (
-                <Card key={doc.id}>
-                  <CardContent className="gap-1">
-                    <Row className="items-center justify-between gap-2">
-                      <Text className="flex-1 font-medium" numberOfLines={1}>
-                        {doc.name}
-                      </Text>
-                      <Badge variant="outline">{TYPE_LABEL[doc.type]}</Badge>
-                    </Row>
-                    {(doc.date || doc.expiryDate) && (
-                      <Text className="text-xs text-muted-foreground">
-                        {doc.date ? formatDayDate(doc.date) : `until ${formatDayDate(doc.expiryDate!)}`}
-                      </Text>
-                    )}
-                    {doc.confirmationNumber && (
-                      <Text className="text-xs text-muted-foreground">
-                        Confirmation: {doc.confirmationNumber}
-                      </Text>
-                    )}
-                    <DocumentDetails
-                      document={doc}
-                      online={!isShowingCache}
-                      canManageAttachment={doc.ownerId === currentUserId || isLeader}
-                      onChanged={(changed) =>
-                        setDocuments((prev) => (prev ? prev.map((d) => (d.id === changed.id ? changed : d)) : prev))
-                      }
-                    />
-                    {(doc.ownerId === currentUserId || isLeader) && doc.id && (
-                      <Row className="justify-end pt-1">
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          accessibilityLabel={`Delete ${doc.name}`}
-                          disabled={busyId === doc.id}
-                          onPress={() => void removeDocument(doc.id!)}
-                        >
-                          <TrashIcon size={14} color={lightTokens.destructive} />
-                        </Button>
-                      </Row>
-                    )}
-                  </CardContent>
-                </Card>
+                <DocumentCard
+                  key={doc.id}
+                  document={doc}
+                  online={!isShowingCache}
+                  canManage={doc.ownerId === currentUserId || isLeader}
+                  onChanged={replaceDocument}
+                  onDeleted={dropDocument}
+                />
               ))}
             </Stack>
           )}

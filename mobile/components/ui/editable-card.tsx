@@ -30,7 +30,8 @@ export function useEditableSave(save: Save) {
   })
 }
 
-function failureMessage(error: unknown, fallback: string): string {
+/** A failure as a person can read it: a schema's own first message, an error's message, or `fallback`. */
+export function readableFailure(error: unknown, fallback: string): string {
   if (error instanceof ZodError) return error.issues[0]?.message ?? fallback
   return error instanceof Error ? error.message : fallback
 }
@@ -90,7 +91,7 @@ export function EditableCard({
       await action()
       setEditing(false)
     } catch (caught) {
-      setError(failureMessage(caught, fallback))
+      setError(readableFailure(caught, fallback))
     } finally {
       setBusy(false)
     }
