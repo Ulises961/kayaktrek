@@ -4,7 +4,9 @@ import { WithCachedSurfaces } from "../test-utils/cached-surfaces"
 
 import FloatPlanScreen from "../app/(app)/(drawer)/(trips)/trips/[id]/(tabs)/float-plan"
 import { getLogistics, getTrip, saveShoreContact } from "../lib/trips/actions"
+import { enqueueMutation } from "../lib/db/mutation-queue"
 import { loadOfflineCrew } from "../lib/db/offline-float-plan"
+import { requestPush } from "../lib/db/push-pending"
 import { loadTripListCache } from "../lib/db/trip-list-cache"
 
 jest.mock("expo-router", () => ({
@@ -37,6 +39,14 @@ jest.mock("../lib/db/cache-freshness", () => ({
   readCachedAt: jest.fn(async () => new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()),
 }))
 
+jest.mock("../lib/db/mutation-queue", () => ({
+  ...jest.requireActual("../lib/db/mutation-queue"),
+  enqueueMutation: jest.fn(),
+}))
+jest.mock("../lib/db/push-pending", () => ({ requestPush: jest.fn() }))
+
+const mockEnqueue = enqueueMutation as jest.Mock
+const mockRequestPush = requestPush as jest.Mock
 const mockGetTrip = getTrip as jest.Mock
 const mockGetLogistics = getLogistics as jest.Mock
 const mockSaveShoreContact = saveShoreContact as jest.Mock
@@ -50,22 +60,88 @@ describe("FloatPlanScreen", () => {
     mockSaveShoreContact.mockReset()
     mockLoadOfflineCrew.mockReset().mockResolvedValue([])
     mockLoadTripListCache.mockReset().mockResolvedValue([])
+    mockEnqueue.mockReset().mockResolvedValue("mutation-1")
+    mockRequestPush.mockReset()
   })
 
   // M9d WP7: a paddler keeps their own vessel and emergency contact current,
-  // signal or not, from their own row.
-  it("offers Edit my details on the paddler's own row only", async () => {
-    mockGetTrip.mockResolvedValue({
-      state: "happening",
-      travellers: [
-        { id: "m1", role: "leader", user: { id: "leader-id", name: "Sam" } },
-        { id: "m2", role: "crew", user: { id: "me-id", name: "Ana" } },
-      ],
+  // signal or not, from their own card in the manifest.
+  describe("editing my details", () => {
+    const crew = [
+      { id: "m1", role: "leader", user: { id: "leader-id", name: "Sam" } },
+      {
+        id: "m2",
+        role: "crew",
+        user: { id: "me-id", name: "Ana" },
+        vesselMake: "Valley",
+        vesselLengthCm: 530,
+      },
+    ]
+
+    it("offers the pencil on the paddler's own card only", async () => {
+      mockGetTrip.mockResolvedValue({ state: "happening", travellers: crew })
+
+      const { findByTestId, queryAllByLabelText } = await render(<FloatPlanScreen />, {
+        wrapper: WithCachedSurfaces,
+      })
+
+      expect(await findByTestId("my-details-edit")).toBeTruthy()
+      expect(queryAllByLabelText("Edit my details")).toHaveLength(1)
     })
 
-    const { findAllByTestId } = await render(<FloatPlanScreen />, { wrapper: WithCachedSurfaces })
+    it("turns the card into the form in place, with no other screen", async () => {
+      mockGetTrip.mockResolvedValue({ state: "happening", travellers: crew })
 
-    expect(await findAllByTestId("edit-my-details")).toHaveLength(1)
+      const { findByTestId, getByDisplayValue, getByTestId } = await render(<FloatPlanScreen />, {
+        wrapper: WithCachedSurfaces,
+      })
+      await fireEvent.press(await findByTestId("my-details-edit"))
+
+      expect(getByDisplayValue("Valley")).toBeTruthy()
+      expect(getByTestId("my-details-save")).toBeTruthy()
+    })
+
+    it("queues the change against the paddler's own crew row and sends it at once", async () => {
+      mockGetTrip.mockResolvedValue({ state: "happening", travellers: crew })
+
+      const { findByTestId, getByTestId } = await render(<FloatPlanScreen />, { wrapper: WithCachedSurfaces })
+      await fireEvent.press(await findByTestId("my-details-edit"))
+      await fireEvent.changeText(getByTestId("details-vesselMake"), "Prijon")
+      await fireEvent.press(getByTestId("my-details-save"))
+
+      await waitFor(() => expect(mockEnqueue).toHaveBeenCalled())
+      expect(mockEnqueue).toHaveBeenCalledWith({
+        entityType: "trip_member",
+        operation: "update",
+        entityId: "m2",
+        payload: expect.objectContaining({ tripId: "trip-1", vesselMake: "Prijon", vesselLengthCm: 530 }),
+      })
+      expect(mockRequestPush).toHaveBeenCalled()
+    })
+
+    it("works without signal, from the synced crew", async () => {
+      mockGetTrip.mockRejectedValue(new Error("Network request failed"))
+      mockLoadOfflineCrew.mockResolvedValue([crew[1]])
+      mockLoadTripListCache.mockResolvedValue([{ id: "trip-1", state: "happening" }])
+
+      const { findByTestId } = await render(<FloatPlanScreen />, { wrapper: WithCachedSurfaces })
+
+      expect(await findByTestId("my-details-edit")).toBeTruthy()
+    })
+
+    it("keeps the form open and says why when the details can't be queued", async () => {
+      mockGetTrip.mockResolvedValue({ state: "happening", travellers: crew })
+      mockEnqueue.mockRejectedValue(new Error("The queue is full."))
+
+      const { findByTestId, getByTestId, findByText } = await render(<FloatPlanScreen />, {
+        wrapper: WithCachedSurfaces,
+      })
+      await fireEvent.press(await findByTestId("my-details-edit"))
+      await fireEvent.press(getByTestId("my-details-save"))
+
+      expect(await findByText("The queue is full.")).toBeTruthy()
+      expect(getByTestId("my-details-save")).toBeTruthy()
+    })
   })
 
   it("renders the crew manifest and shore contact once the fetch resolves", async () => {
