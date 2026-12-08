@@ -9,7 +9,7 @@ import { Text } from "@mobile/components/ui/text"
 import { getSession } from "@mobile/lib/auth/session"
 import { crewMarkerLabel } from "@mobile/lib/live/crew-position-label"
 import { useCrewPositions } from "@mobile/lib/live/use-crew-positions"
-import { useOwnPosition } from "@mobile/lib/live/use-own-position"
+import { useOwnPositionValue } from "@mobile/lib/live/own-position-context"
 
 // How often the ages in the labels are recomputed. They read "N min ago", so a minute's worth of
 // drift is invisible and a faster tick would only re-render the map for nothing.
@@ -17,13 +17,15 @@ const AGE_TICK_MS = 30_000
 
 // The live layer of the itinerary map (M9e WP3): the crew's newest positions, and the paddler's own
 // marker from the phone's own fix. Mounts inside the map; `live` is whether the trip is under way,
-// which is all it polls and watches for.
+// which is all it polls for.
 export function CrewPositionMarkers({ tripId, live }: { tripId: string; live: boolean }) {
   // A map left behind by another screen pushed over it is not on show, so it neither polls nor watches.
   const focused = useIsFocused()
   const active = live && focused
   const crew = useCrewPositions(tripId, active)
-  const ownPosition = useOwnPosition(active)
+  // The phone's own fix is asked for once, by the trip's layout (OwnPositionProvider); the map only
+  // draws it, so mounting the map never reaches the phone.
+  const ownPosition = useOwnPositionValue()
   // `undefined` until the session has been read: the crew is drawn only once the paddler's own entry
   // can be left out of it, so it never flashes on the map as a second "you".
   const [ownUserId, setOwnUserId] = useState<string | null | undefined>(undefined)
