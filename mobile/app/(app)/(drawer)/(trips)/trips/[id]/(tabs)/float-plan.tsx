@@ -1,18 +1,18 @@
-import { HeartPulse, PencilIcon, Phone, Sailboat, UserRound } from "lucide-react-native"
+import { HeartPulse, Phone, Sailboat, UserRound } from "lucide-react-native"
 import { Link, Stack as RouterStack, useLocalSearchParams } from "expo-router"
 import { useCallback, useEffect, useState } from "react"
 import { ActivityIndicator, ScrollView } from "react-native"
-import { ZodError } from "zod"
 
 import type { Logistics, LogisticsFields } from "@shared/dtos/logistics"
 import { TRIP_STATE, TRIP_STATE_LABELS, type TripState } from "@shared/dtos/trip"
-import { lightTokens, palette } from "@shared/tokens"
+import { lightTokens } from "@shared/tokens"
 import { formatPaddlerName, formatVesselLength } from "@shared/user/format"
 
 import { Badge } from "@mobile/components/ui/badge"
 import { Button } from "@mobile/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@mobile/components/ui/card"
-import { ShoreContactForm } from "@mobile/components/trips/shore-contact-form"
+import { ShoreContactFields } from "@mobile/components/trips/shore-contact-form"
+import { EditableCard } from "@mobile/components/ui/editable-card"
 import { Row, Screen, Stack } from "@mobile/components/ui/layout"
 import { OfflineNotice } from "@mobile/components/ui/offline-notice"
 import { Text } from "@mobile/components/ui/text"
@@ -56,9 +56,6 @@ export default function FloatPlanScreen() {
   const [isOffline, setIsOffline] = useState(false)
   const [cachedAt, setCachedAt] = useState<string | null>(null)
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
-  const [editingContact, setEditingContact] = useState(false)
-  const [savingContact, setSavingContact] = useState(false)
-  const [contactError, setContactError] = useState<string | null>(null)
   const { pending } = useQueuedChanges()
 
   useEffect(() => {
@@ -134,21 +131,8 @@ export default function FloatPlanScreen() {
     isLeader && !isOffline && (state === TRIP_STATE.BUILDING || state === TRIP_STATE.HAPPENING)
 
   async function saveContact(fields: LogisticsFields) {
-    setSavingContact(true)
-    setContactError(null)
-    try {
-      await saveShoreContact(id, fields)
-      await load()
-      setEditingContact(false)
-    } catch (err) {
-      if (err instanceof ZodError) {
-        setContactError(err.issues[0]?.message ?? "Check the shore contact's details.")
-      } else {
-        setContactError(err instanceof Error ? err.message : "Couldn't save the shore contact.")
-      }
-    } finally {
-      setSavingContact(false)
-    }
+    await saveShoreContact(id, fields)
+    await load()
   }
 
   return (
@@ -158,64 +142,38 @@ export default function FloatPlanScreen() {
         {/* No detail for the banner: the shore contact card below already says it
             needs a connection, right where someone looking for it will look. */}
         <OfflineNotice visible={isOffline} cachedAt={cachedAt} onRetry={() => void load()} />
-        <Card>
-          <CardHeader>
-            <Row className="items-center justify-between">
-              <CardTitle>Shore contact</CardTitle>
-              {canEditContact && !editingContact && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onPress={() => setEditingContact(true)}
-                  accessibilityLabel="Edit shore contact"
-                  icon={<PencilIcon size={16} color={palette.ocean700} />}
-                  testID="edit-shore-contact"
-                />
-              )}
-            </Row>
-          </CardHeader>
-          <CardContent>
-            {editingContact ? (
-              <ShoreContactForm
-                initial={logistics}
-                submitting={savingContact}
-                error={contactError}
-                onSubmit={(fields) => void saveContact(fields)}
-                onCancel={() => {
-                  setEditingContact(false)
-                  setContactError(null)
-                }}
-              />
-            ) : isOffline ? (
-              <Text className="text-sm text-muted-foreground">Shore contact needs a connection.</Text>
-            ) : logistics?.shoreContactName ? (
-              <Stack className="gap-1">
+        <EditableCard
+          testID="shore-contact"
+          title="Shore contact"
+          editLabel="Edit shore contact"
+          canEdit={canEditContact}
+          form={<ShoreContactFields initial={logistics} onSave={saveContact} />}
+        >
+          {isOffline ? (
+            <Text className="text-sm text-muted-foreground">Shore contact needs a connection.</Text>
+          ) : logistics?.shoreContactName ? (
+            <Stack className="gap-1">
+              <Row className="items-center gap-1.5">
+                <UserRound size={14} color={lightTokens.mutedForeground} />
+                <Text>{logistics.shoreContactName}</Text>
+              </Row>
+              {logistics.shoreContactPhone && (
                 <Row className="items-center gap-1.5">
-                  <UserRound size={14} color={lightTokens.mutedForeground} />
-                  <Text>{logistics.shoreContactName}</Text>
+                  <Phone size={13} color={lightTokens.mutedForeground} />
+                  <Text className="text-sm text-muted-foreground">{logistics.shoreContactPhone}</Text>
                 </Row>
-                {logistics.shoreContactPhone && (
-                  <Row className="items-center gap-1.5">
-                    <Phone size={13} color={lightTokens.mutedForeground} />
-                    <Text className="text-sm text-muted-foreground">
-                      {logistics.shoreContactPhone}
-                    </Text>
-                  </Row>
-                )}
-                {logistics.shoreContactEmail && (
-                  <Text className="text-sm text-muted-foreground">{logistics.shoreContactEmail}</Text>
-                )}
-                {logistics.shoreContactRelationship && (
-                  <Text className="text-sm text-muted-foreground">
-                    {logistics.shoreContactRelationship}
-                  </Text>
-                )}
-              </Stack>
-            ) : (
-              <Text className="text-sm text-muted-foreground">No shore contact set.</Text>
-            )}
-          </CardContent>
-        </Card>
+              )}
+              {logistics.shoreContactEmail && (
+                <Text className="text-sm text-muted-foreground">{logistics.shoreContactEmail}</Text>
+              )}
+              {logistics.shoreContactRelationship && (
+                <Text className="text-sm text-muted-foreground">{logistics.shoreContactRelationship}</Text>
+              )}
+            </Stack>
+          ) : (
+            <Text className="text-sm text-muted-foreground">No shore contact set.</Text>
+          )}
+        </EditableCard>
 
         <Stack className="gap-3">
           <Text className="text-lg font-semibold">Crew manifest</Text>

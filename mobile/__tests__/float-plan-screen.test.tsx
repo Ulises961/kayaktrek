@@ -128,7 +128,7 @@ describe("FloatPlanScreen", () => {
       for (const state of ["building", "happening"]) {
         mockGetTrip.mockResolvedValue({ state, travellers: crew })
         const { findByTestId, unmount } = await render(<FloatPlanScreen />, { wrapper: WithCachedSurfaces })
-        expect(await findByTestId("edit-shore-contact")).toBeTruthy()
+        expect(await findByTestId("shore-contact-edit")).toBeTruthy()
         await unmount()
       }
     })
@@ -145,7 +145,7 @@ describe("FloatPlanScreen", () => {
       const { findByText, queryByTestId } = await render(<FloatPlanScreen />, { wrapper: WithCachedSurfaces })
 
       await findByText("Sam")
-      expect(queryByTestId("edit-shore-contact")).toBeNull()
+      expect(queryByTestId("shore-contact-edit")).toBeNull()
     })
 
     it("does not offer it once the trip is over", async () => {
@@ -154,7 +154,7 @@ describe("FloatPlanScreen", () => {
       const { findByText, queryByTestId } = await render(<FloatPlanScreen />, { wrapper: WithCachedSurfaces })
 
       await findByText("Sam")
-      expect(queryByTestId("edit-shore-contact")).toBeNull()
+      expect(queryByTestId("shore-contact-edit")).toBeNull()
     })
 
     it("holds the contact on file in the form, and saves what is changed", async () => {
@@ -168,10 +168,10 @@ describe("FloatPlanScreen", () => {
         { wrapper: WithCachedSurfaces },
       )
 
-      await fireEvent.press(await findByTestId("edit-shore-contact"))
+      await fireEvent.press(await findByTestId("shore-contact-edit"))
       expect(getByDisplayValue("Jo Shore")).toBeTruthy()
       await fireEvent.changeText(getByPlaceholderText("Phone"), "555")
-      await fireEvent.press(await findByTestId("shore-contact-submit"))
+      await fireEvent.press(await findByTestId("shore-contact-save"))
 
       await waitFor(() =>
         expect(mockSaveShoreContact).toHaveBeenCalledWith("trip-1", {
@@ -183,7 +183,7 @@ describe("FloatPlanScreen", () => {
       )
       // Back to the card, which now shows the number the server returned on the reload.
       expect(await findByText("555")).toBeTruthy()
-      expect(queryByTestId("shore-contact-submit")).toBeNull()
+      expect(queryByTestId("shore-contact-save")).toBeNull()
     })
 
     it("keeps the form open, and says why, when the server refuses", async () => {
@@ -191,13 +191,13 @@ describe("FloatPlanScreen", () => {
       mockSaveShoreContact.mockRejectedValue(new Error("Only the trip leader can update 'shore_contact_name'"))
       const { findByTestId } = await render(<FloatPlanScreen />, { wrapper: WithCachedSurfaces })
 
-      await fireEvent.press(await findByTestId("edit-shore-contact"))
-      await fireEvent.press(await findByTestId("shore-contact-submit"))
+      await fireEvent.press(await findByTestId("shore-contact-edit"))
+      await fireEvent.press(await findByTestId("shore-contact-save"))
 
       expect((await findByTestId("shore-contact-error")).props.children).toBe(
         "Only the trip leader can update 'shore_contact_name'",
       )
-      expect(await findByTestId("shore-contact-submit")).toBeTruthy()
+      expect(await findByTestId("shore-contact-save")).toBeTruthy()
     })
 
     it("refuses a malformed email with the schema's own message", async () => {
@@ -208,8 +208,8 @@ describe("FloatPlanScreen", () => {
       )
       const { findByTestId } = await render(<FloatPlanScreen />, { wrapper: WithCachedSurfaces })
 
-      await fireEvent.press(await findByTestId("edit-shore-contact"))
-      await fireEvent.press(await findByTestId("shore-contact-submit"))
+      await fireEvent.press(await findByTestId("shore-contact-edit"))
+      await fireEvent.press(await findByTestId("shore-contact-save"))
 
       expect((await findByTestId("shore-contact-error")).props.children).toBe("Enter a valid email address.")
     })
@@ -221,11 +221,11 @@ describe("FloatPlanScreen", () => {
         wrapper: WithCachedSurfaces,
       })
 
-      await fireEvent.press(await findByTestId("edit-shore-contact"))
+      await fireEvent.press(await findByTestId("shore-contact-edit"))
       await fireEvent.press(await findByTestId("shore-contact-cancel"))
 
       expect(mockSaveShoreContact).not.toHaveBeenCalled()
-      expect(queryByTestId("shore-contact-submit")).toBeNull()
+      expect(queryByTestId("shore-contact-save")).toBeNull()
       expect(await findByText("Jo Shore")).toBeTruthy()
     })
 
@@ -237,7 +237,7 @@ describe("FloatPlanScreen", () => {
       const { findByText, queryByTestId } = await render(<FloatPlanScreen />, { wrapper: WithCachedSurfaces })
 
       await findByText("Shore contact needs a connection.")
-      expect(queryByTestId("edit-shore-contact")).toBeNull()
+      expect(queryByTestId("shore-contact-edit")).toBeNull()
     })
   })
 })

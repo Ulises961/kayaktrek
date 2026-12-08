@@ -2,11 +2,10 @@ import { useState } from "react"
 
 import type { Logistics, LogisticsFields } from "@shared/dtos/logistics"
 
-import { Button } from "../ui/button"
+import { useEditableSave } from "../ui/editable-card"
 import { Input } from "../ui/input"
 import { Label } from "../ui/label"
-import { Row, Stack } from "../ui/layout"
-import { Text } from "../ui/text"
+import { Stack } from "../ui/layout"
 
 type ShoreContact = Pick<
   Logistics,
@@ -27,18 +26,13 @@ function toValues(contact: ShoreContact | null): Values {
 // Who is told if the group does not check in: the person the missed-checkpoint alert emails.
 // Every field is sent, an emptied one as "" (saveShoreContact turns it into the server's way of
 // clearing), so a detail can be removed as well as changed. The shared schema is the validation.
-export function ShoreContactForm({
+// The fields of the card that edits the contact: its Save sends `onSave` what they hold.
+export function ShoreContactFields({
   initial,
-  submitting,
-  error,
-  onSubmit,
-  onCancel,
+  onSave,
 }: {
   initial: ShoreContact | null
-  submitting: boolean
-  error: string | null
-  onSubmit: (fields: LogisticsFields) => void
-  onCancel: () => void
+  onSave: (fields: LogisticsFields) => Promise<void>
 }) {
   const [values, setValues] = useState<Values>(() => toValues(initial))
 
@@ -46,14 +40,14 @@ export function ShoreContactForm({
     setValues((prev) => ({ ...prev, [key]: value }))
   }
 
-  function submit() {
-    onSubmit({
+  useEditableSave(() =>
+    onSave({
       shoreContactName: values.shoreContactName.trim(),
       shoreContactPhone: values.shoreContactPhone.trim(),
       shoreContactEmail: values.shoreContactEmail.trim(),
       shoreContactRelationship: values.shoreContactRelationship.trim(),
-    })
-  }
+    }),
+  )
 
   return (
     <Stack className="gap-3">
@@ -96,19 +90,6 @@ export function ShoreContactForm({
           maxLength={100}
         />
       </Stack>
-      {error && (
-        <Text className="text-sm text-destructive" testID="shore-contact-error">
-          {error}
-        </Text>
-      )}
-      <Row className="gap-2">
-        <Button variant="outline" className="flex-1" disabled={submitting} onPress={onCancel} testID="shore-contact-cancel">
-          Cancel
-        </Button>
-        <Button variant="default" className="flex-1" disabled={submitting} onPress={submit} testID="shore-contact-submit">
-          {submitting ? "Saving…" : "Save"}
-        </Button>
-      </Row>
     </Stack>
   )
 }
