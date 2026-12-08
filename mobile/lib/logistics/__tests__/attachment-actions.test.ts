@@ -1,8 +1,18 @@
+import { File } from "expo-file-system"
+import { convertFormDataAsync } from "expo/src/winter/fetch/convertFormData"
+
 import { apiDelete, apiUpload } from "../../api/client"
 import { deleteTravelDocumentAttachment, uploadTravelDocumentAttachment } from "../actions"
 
 jest.mock("../../api/client", () => ({ apiUpload: jest.fn(), apiDelete: jest.fn(), apiGet: jest.fn(), apiPost: jest.fn(), apiPatch: jest.fn() }))
+// The picked file is read from the app's cache; here it holds a few bytes of a PDF.
+jest.mock("expo-file-system", () => ({
+  File: jest.fn().mockImplementation(() => ({
+    bytes: async () => new TextEncoder().encode("%PDF-1.4 permit"),
+  })),
+}))
 
+const mockFile = File as unknown as jest.Mock
 const mockApiUpload = apiUpload as jest.Mock
 const mockApiDelete = apiDelete as jest.Mock
 
@@ -29,7 +39,26 @@ describe("uploadTravelDocumentAttachment", () => {
     const [path, form] = mockApiUpload.mock.calls[0]
     expect(path).toBe(`/api/travel-document/${DOCUMENT_ID}/attachment`)
     expect(form).toBeInstanceOf(FormData)
-    expect(append).toHaveBeenCalledWith("file", { uri: FILE.uri, name: FILE.name, type: FILE.mimeType })
+    expect(append).toHaveBeenCalledWith("file", expect.objectContaining({ name: FILE.name, type: FILE.mimeType }))
+    append.mockRestore()
+  })
+
+  // Expo replaces the global fetch, and its form encoder refuses React Native's `{ uri, name, type }`
+  // part ("Unsupported FormDataPart implementation"), which the API client reported as "could not
+  // reach the server". The part has to carry its own bytes, so it is run through Expo's own encoder.
+  it("hands the form a part Expo's fetch can encode, with the file's name, type and bytes", async () => {
+    mockApiUpload.mockResolvedValue(SAVED)
+    const append = jest.spyOn(FormData.prototype, "append")
+
+    await uploadTravelDocumentAttachment(DOCUMENT_ID, FILE)
+
+    const part = append.mock.calls[0][1]
+    const { body } = await convertFormDataAsync({ entries: () => [["file", part]] } as unknown as FormData, "BOUNDARY")
+    const encoded = new TextDecoder().decode(body)
+    expect(encoded).toContain('content-disposition: form-data; name="file"; filename="permit.pdf"')
+    expect(encoded).toContain("content-type: application/pdf")
+    expect(encoded).toContain("%PDF-1.4 permit")
+    expect(mockFile).toHaveBeenCalledWith(FILE.uri)
     append.mockRestore()
   })
 

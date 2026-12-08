@@ -1,3 +1,5 @@
+import { File } from "expo-file-system"
+
 import {
   TravelDocumentSchema,
   type TravelDocument,
@@ -49,9 +51,13 @@ export async function uploadTravelDocumentAttachment(
   file: AttachmentFile,
 ): Promise<TravelDocument> {
   const form = new FormData()
-  // React Native reads a file part from its uri; the cast is the one place the web `Blob` type
-  // and the native `{ uri, name, type }` part disagree.
-  form.append("file", { uri: file.uri, name: file.name, type: file.mimeType } as unknown as Blob)
+  // Expo replaces the global fetch, and its form encoder refuses React Native's `{ uri, name, type }`
+  // part: the file has to bring its own bytes. They are read from the cached copy when the request
+  // is sent (so a retry after a token refresh reads them again), under the name and type the picker
+  // checked, which is what the server's allowlist looks at. The cast is where the web `Blob` type
+  // and this part disagree.
+  const part = { name: file.name, type: file.mimeType, bytes: () => new File(file.uri).bytes() }
+  form.append("file", part as unknown as Blob)
   const raw = await apiUpload<unknown>(`/api/travel-document/${documentId}/attachment`, form)
   return TravelDocumentSchema.parse(raw)
 }

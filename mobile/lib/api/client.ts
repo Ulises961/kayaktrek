@@ -144,9 +144,10 @@ export async function apiPut<T>(path: string, body: unknown): Promise<T> {
   return res.json() as Promise<T>
 }
 
-// A multipart POST, for the one thing JSON cannot carry: a file. The caller builds the form (a
-// file part is `{ uri, name, type }` on React Native). The token refresh retry sends the same form
-// again, which works because a file part is read from its uri when sent, not held in memory.
+// A multipart POST, for the one thing JSON cannot carry: a file. The caller builds the form, and a
+// file part has to carry its own `bytes()` because Expo's fetch will not read a `{ uri }` part (see
+// lib/logistics/actions.ts). The token refresh retry sends the same form again, which works because
+// the bytes are read when the request is sent, not held in the form.
 export async function apiUpload<T>(path: string, formData: FormData): Promise<T> {
   const res = await apiFetch(path, { method: "POST", body: formData })
   if (!res.ok) throw await apiError("POST", path, res)
