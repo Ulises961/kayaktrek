@@ -9,10 +9,12 @@ import { getSession } from "../lib/auth/session"
 import {
   createShuttleVehicle,
   createTravelDocument,
+  deleteShuttleVehicle,
   deleteTravelDocument,
   deleteTravelDocumentAttachment,
   getShuttleVehicles,
   getTravelDocuments,
+  updateShuttleVehicle,
   updateTravelDocument,
   uploadTravelDocumentAttachment,
 } from "../lib/logistics/actions"
@@ -57,6 +59,7 @@ jest.mock("../lib/logistics/actions", () => ({
   updateTravelDocument: jest.fn(),
   deleteTravelDocument: jest.fn(),
   createShuttleVehicle: jest.fn(),
+  updateShuttleVehicle: jest.fn(),
   deleteShuttleVehicle: jest.fn(),
   addShuttlePassenger: jest.fn(),
   removeShuttlePassenger: jest.fn(),
@@ -69,6 +72,8 @@ const mockGetShuttleVehicles = getShuttleVehicles as jest.Mock
 const mockCreateTravelDocument = createTravelDocument as jest.Mock
 const mockDeleteTravelDocument = deleteTravelDocument as jest.Mock
 const mockUpdateTravelDocument = updateTravelDocument as jest.Mock
+const mockUpdateShuttleVehicle = updateShuttleVehicle as jest.Mock
+const mockDeleteShuttleVehicle = deleteShuttleVehicle as jest.Mock
 const mockCreateShuttleVehicle = createShuttleVehicle as jest.Mock
 const mockLoadLogisticsCache = loadLogisticsCache as jest.Mock
 const mockReadCachedAt = readCachedAt as jest.Mock
@@ -87,6 +92,8 @@ beforeEach(() => {
   mockCreateTravelDocument.mockReset()
   mockDeleteTravelDocument.mockReset()
   mockUpdateTravelDocument.mockReset()
+  mockUpdateShuttleVehicle.mockReset()
+  mockDeleteShuttleVehicle.mockReset()
   mockCreateShuttleVehicle.mockReset()
   mockOpenAttachment.mockReset().mockResolvedValue(undefined)
   mockPickAttachment.mockReset()
@@ -457,6 +464,96 @@ describe("LogisticsScreen — editing a document", () => {
 
     expect(mockDeleteTravelDocument).not.toHaveBeenCalled()
     expect(await findByText("Park permit")).toBeTruthy()
+  })
+})
+
+describe("LogisticsScreen — editing a shuttle vehicle", () => {
+  const VAN = {
+    id: "veh-1",
+    arrangedById: "m-leader",
+    vehicleDescription: "Silver van",
+    driverName: "Lea",
+    seatsAvailable: 4,
+    kayakSpots: 2,
+    passengers: [],
+  }
+  const CREW = { id: "m-crew", role: "crew", user: { id: "crew-1", name: "Cri", surname: "Crew" } }
+
+  async function renderWith(vehicles: object[]) {
+    mockGetTravelDocuments.mockResolvedValue([])
+    mockGetShuttleVehicles.mockResolvedValue(vehicles)
+    return render(<LogisticsScreen />, { wrapper: WithCachedSurfaces })
+  }
+
+  it("is read-only until the pencil is pressed, with Delete inside the form and not on the card", async () => {
+    const { findByLabelText, findByTestId, queryByTestId, findByDisplayValue } = await renderWith([VAN])
+    expect(queryByTestId("vehicle-veh-1-delete")).toBeNull()
+
+    await fireEvent.press(await findByLabelText("Edit Silver van"))
+
+    expect(await findByDisplayValue("Lea")).toBeTruthy()
+    expect(await findByTestId("vehicle-veh-1-delete")).toBeTruthy()
+  })
+
+  it("offers the pencil to the leader and to whoever arranged the vehicle, and to no one else", async () => {
+    mockGetSession.mockResolvedValue({ userId: "crew-1" })
+    mockGetTrip.mockResolvedValue({ id: "trip-1", travellers: [LEADER, CREW] })
+    const { findByText, queryByLabelText } = await renderWith([VAN])
+    await findByText("Driver: Lea")
+
+    expect(queryByLabelText("Edit Silver van")).toBeNull()
+  })
+
+  it("saves the change and shows the vehicle as the server now holds it", async () => {
+    mockUpdateShuttleVehicle.mockResolvedValue(undefined)
+    mockGetShuttleVehicles
+      .mockResolvedValueOnce([VAN])
+      .mockResolvedValue([{ ...VAN, driverName: "Lea Der" }])
+    mockGetTravelDocuments.mockResolvedValue([])
+    const { findByLabelText, findByDisplayValue, findByTestId, findByText } = await render(<LogisticsScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+    await fireEvent.press(await findByLabelText("Edit Silver van"))
+
+    await fireEvent.changeText(await findByDisplayValue("Lea"), "Lea Der")
+    await fireEvent.press(await findByTestId("vehicle-veh-1-save"))
+
+    expect(await findByText("Driver: Lea Der")).toBeTruthy()
+    expect(mockUpdateShuttleVehicle).toHaveBeenCalledWith(
+      "veh-1",
+      expect.objectContaining({ vehicleDescription: "Silver van", driverName: "Lea Der", seatsAvailable: 4 }),
+    )
+  })
+
+  it("keeps the form and says why when the server refuses the change", async () => {
+    mockUpdateShuttleVehicle.mockRejectedValue(new Error("Only the leader can change this."))
+    const { findByLabelText, findByTestId, findByText } = await renderWith([VAN])
+    await fireEvent.press(await findByLabelText("Edit Silver van"))
+
+    await fireEvent.press(await findByTestId("vehicle-veh-1-save"))
+
+    expect(await findByText("Only the leader can change this.")).toBeTruthy()
+    expect(await findByTestId("vehicle-veh-1-save")).toBeTruthy()
+  })
+
+  it("removes the card once Delete is confirmed", async () => {
+    mockDeleteShuttleVehicle.mockResolvedValue(undefined)
+    const { findByLabelText, findByTestId, queryByText } = await renderWith([VAN])
+    await fireEvent.press(await findByLabelText("Edit Silver van"))
+
+    await fireEvent.press(await findByTestId("vehicle-veh-1-delete"))
+
+    await waitFor(() => expect(mockDeleteShuttleVehicle).toHaveBeenCalledWith("veh-1"))
+    await waitFor(() => expect(queryByText("Driver: Lea")).toBeNull())
+    expect(Alert.alert).toHaveBeenCalledWith("Delete Silver van?", expect.any(String), expect.any(Array))
+  })
+
+  it("keeps Join on the card, since joining is not an edit of the vehicle", async () => {
+    mockGetSession.mockResolvedValue({ userId: "crew-1" })
+    mockGetTrip.mockResolvedValue({ id: "trip-1", travellers: [LEADER, CREW] })
+    const { findByText } = await renderWith([VAN])
+
+    expect(await findByText("Join")).toBeTruthy()
   })
 })
 

@@ -1,12 +1,11 @@
 import { Stack as RouterStack, useLocalSearchParams } from "expo-router"
-import { CarIcon, FileIcon, PlusIcon, TrashIcon, UserIcon } from "lucide-react-native"
+import { CarIcon, FileIcon, PlusIcon } from "lucide-react-native"
 import { useCallback, useEffect, useState } from "react"
 import { ActivityIndicator, ScrollView } from "react-native"
 
 import type { TravelDocument, TravelDocumentFields } from "@shared/dtos/travel-document"
-import type { ShuttleVehicle } from "@shared/dtos/shuttle-vehicle"
+import type { ShuttleVehicle, ShuttleVehicleFields } from "@shared/dtos/shuttle-vehicle"
 import type { Trip } from "@shared/dtos/trip"
-import { lightTokens } from "@shared/tokens"
 
 import { isOfflineError } from "@mobile/lib/api/client"
 import { getSession } from "@mobile/lib/auth/session"
@@ -14,19 +13,18 @@ import {
   addShuttlePassenger,
   createShuttleVehicle,
   createTravelDocument,
-  deleteShuttleVehicle,
   getShuttleVehicles,
   getTravelDocuments,
   removeShuttlePassenger,
 } from "@mobile/lib/logistics/actions"
 import { getTrip } from "@mobile/lib/trips/actions"
-import { Badge } from "@mobile/components/ui/badge"
 import { Button } from "@mobile/components/ui/button"
-import { Card, CardContent } from "@mobile/components/ui/card"
+import { Card } from "@mobile/components/ui/card"
 import { DocumentCard } from "@mobile/components/logistics/document-card"
 import { DocumentAddForm } from "@mobile/components/logistics/document-form"
+import { VehicleCard } from "@mobile/components/logistics/vehicle-card"
+import { VehicleAddForm } from "@mobile/components/logistics/vehicle-form"
 import { EmptyPanel } from "@mobile/components/ui/empty-panel"
-import { Input } from "@mobile/components/ui/input"
 import { Row, Screen, Stack } from "@mobile/components/ui/layout"
 import { NeedsConnectionNotice, OfflineNotice } from "@mobile/components/ui/offline-notice"
 import { CACHE_KEY, readCachedAt } from "@mobile/lib/db/cache-freshness"
@@ -134,47 +132,28 @@ export default function LogisticsScreen() {
 
   // ── Shuttle vehicles ──────────────────────────────────────────────────────
   const [vehicleFormOpen, setVehicleFormOpen] = useState(false)
-  const [vehicleDescription, setVehicleDescription] = useState("")
-  const [driverName, setDriverName] = useState("")
-  const [seatsAvailable, setSeatsAvailable] = useState("")
-  const [kayakSpots, setKayakSpots] = useState("")
-  const [pickupPoint, setPickupPoint] = useState("")
+  const [vehicleAddError, setVehicleAddError] = useState<string | null>(null)
 
-  async function submitVehicle() {
+  async function submitVehicle(fields: ShuttleVehicleFields) {
     setBusyId("new-vehicle")
+    setVehicleAddError(null)
     try {
-      await createShuttleVehicle(id, {
-        vehicleDescription: vehicleDescription.trim() || undefined,
-        driverName: driverName.trim() || undefined,
-        seatsAvailable: seatsAvailable ? Number(seatsAvailable) : undefined,
-        kayakSpots: kayakSpots ? Number(kayakSpots) : undefined,
-        pickupPoint: pickupPoint.trim() || undefined,
-      })
-      const fresh = await getShuttleVehicles(id)
-      setVehicles(fresh)
-      setVehicleDescription("")
-      setDriverName("")
-      setSeatsAvailable("")
-      setKayakSpots("")
-      setPickupPoint("")
+      await createShuttleVehicle(id, fields)
+      setVehicles(await getShuttleVehicles(id))
       setVehicleFormOpen(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add vehicle.")
+      setVehicleAddError(err instanceof Error ? err.message : "Failed to add vehicle.")
     } finally {
       setBusyId(null)
     }
   }
 
-  async function removeVehicle(vehicleId: string) {
-    setBusyId(vehicleId)
-    try {
-      await deleteShuttleVehicle(vehicleId)
-      setVehicles((prev) => (prev ? prev.filter((v) => v.id !== vehicleId) : prev))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete vehicle.")
-    } finally {
-      setBusyId(null)
-    }
+  async function reloadVehicles() {
+    setVehicles(await getShuttleVehicles(id))
+  }
+
+  function dropVehicle(vehicleId: string) {
+    setVehicles((prev) => (prev ? prev.filter((v) => v.id !== vehicleId) : prev))
   }
 
   async function joinVehicle(vehicleId: string) {
@@ -324,43 +303,15 @@ export default function LogisticsScreen() {
 
           {vehicleFormOpen && (
             <Card>
-              <CardContent className="gap-3">
-                <Input
-                  placeholder="Vehicle (e.g. Silver van)"
-                  value={vehicleDescription}
-                  onChangeText={setVehicleDescription}
-                />
-                <Input placeholder="Driver name (optional)" value={driverName} onChangeText={setDriverName} />
-                <Row className="gap-2">
-                  <Input
-                    className="flex-1"
-                    placeholder="Seats"
-                    keyboardType="number-pad"
-                    value={seatsAvailable}
-                    onChangeText={setSeatsAvailable}
-                  />
-                  <Input
-                    className="flex-1"
-                    placeholder="Kayak spots"
-                    keyboardType="number-pad"
-                    value={kayakSpots}
-                    onChangeText={setKayakSpots}
-                  />
-                </Row>
-                <Input placeholder="Pickup point (optional)" value={pickupPoint} onChangeText={setPickupPoint} />
-                <Row className="gap-2">
-                  <Button
-                    className="flex-1"
-                    disabled={busyId === "new-vehicle"}
-                    onPress={() => void submitVehicle()}
-                  >
-                    Add vehicle
-                  </Button>
-                  <Button variant="outline" onPress={() => setVehicleFormOpen(false)}>
-                    Cancel
-                  </Button>
-                </Row>
-              </CardContent>
+              <VehicleAddForm
+                submitting={busyId === "new-vehicle"}
+                error={vehicleAddError}
+                onSubmit={(fields) => void submitVehicle(fields)}
+                onCancel={() => {
+                  setVehicleFormOpen(false)
+                  setVehicleAddError(null)
+                }}
+              />
             </Card>
           )}
 
@@ -382,81 +333,26 @@ export default function LogisticsScreen() {
                 const isFull =
                   vehicle.seatsAvailable != null &&
                   vehicle.passengers.length >= vehicle.seatsAvailable
-                const canJoin =
-                  isMember && !alreadyIn && vehicle.id && currentMember?.id && !isFull
+                const canJoin = !!(isMember && !alreadyIn && vehicle.id && currentMember?.id && !isFull)
 
                 return (
-                  <Card key={vehicle.id}>
-                    <CardContent className="gap-1.5">
-                      <Row className="items-center justify-between gap-2">
-                        <Text className="flex-1 font-medium" numberOfLines={1}>
-                          {vehicle.vehicleDescription ?? "Vehicle"}
-                        </Text>
-                        {canManage && vehicle.id && (
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            disabled={busyId === vehicle.id}
-                            onPress={() => void removeVehicle(vehicle.id!)}
-                          >
-                            <TrashIcon size={14} color={lightTokens.destructive} />
-                          </Button>
-                        )}
-                      </Row>
-                      <Text className="text-xs text-muted-foreground">
-                        Driver: {vehicle.driverName ?? "Not set"}
-                      </Text>
-                      <Text className="text-xs text-muted-foreground">
-                        {vehicle.passengers.length}
-                        {vehicle.seatsAvailable != null ? `/${vehicle.seatsAvailable}` : ""} seats
-                        {vehicle.kayakSpots != null ? ` · ${vehicle.kayakSpots} kayak spots` : ""}
-                      </Text>
-                      {vehicle.pickupPoint && (
-                        <Text className="text-xs text-muted-foreground">
-                          Pickup: {vehicle.pickupPoint}
-                        </Text>
-                      )}
-                      {vehicle.passengers.length > 0 && (
-                        <Row className="flex-wrap gap-1 pt-1">
-                          {vehicle.passengers.map((p) => {
-                            const m = memberById.get(p.tripMemberId)
-                            const canRemove =
-                              p.tripMemberId === currentMember?.id || canManage
-                            return (
-                              <Badge key={p.tripMemberId} variant="secondary">
-                                <Row className="items-center gap-1">
-                                  <UserIcon size={10} />
-                                  <Text className="text-xs text-secondary-foreground">
-                                    {m ? [m.user.name, m.user.surname].filter(Boolean).join(" ") : "Member"}
-                                  </Text>
-                                  {canRemove && vehicle.id && (
-                                    <Text
-                                      onPress={() => void leaveVehicle(vehicle.id!, p.tripMemberId)}
-                                      className="text-xs text-secondary-foreground"
-                                    >
-                                      {" ✕"}
-                                    </Text>
-                                  )}
-                                </Row>
-                              </Badge>
-                            )
-                          })}
-                        </Row>
-                      )}
-                      {canJoin && (
-                        <Row className="justify-end pt-1">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={busyId === vehicle.id}
-                            onPress={() => void joinVehicle(vehicle.id!)}
-                          >
-                            Join
-                          </Button>
-                        </Row>
-                      )}
-                    </CardContent>
-                  </Card>
+                  <VehicleCard
+                    key={vehicle.id}
+                    vehicle={vehicle}
+                    canManage={canManage}
+                    online={!isShowingCache}
+                    canJoin={canJoin}
+                    busy={busyId === vehicle.id}
+                    passengerName={(tripMemberId) => {
+                      const member = memberById.get(tripMemberId)
+                      return member ? [member.user.name, member.user.surname].filter(Boolean).join(" ") : "Member"
+                    }}
+                    canRemovePassenger={(tripMemberId) => tripMemberId === currentMember?.id || canManage}
+                    onJoin={() => void joinVehicle(vehicle.id!)}
+                    onLeave={(tripMemberId) => void leaveVehicle(vehicle.id!, tripMemberId)}
+                    onSaved={reloadVehicles}
+                    onDeleted={dropVehicle}
+                  />
                 )
               })}
             </Stack>
