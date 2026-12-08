@@ -1,4 +1,5 @@
 import { fireEvent, render, waitFor } from "@testing-library/react-native"
+import { Alert, Linking } from "react-native"
 
 import { WithCachedSurfaces } from "../test-utils/cached-surfaces"
 import { OFFLINE_ERROR_MESSAGE } from "../lib/api/client"
@@ -9,9 +10,13 @@ import {
   createShuttleVehicle,
   createTravelDocument,
   deleteTravelDocument,
+  deleteTravelDocumentAttachment,
   getShuttleVehicles,
   getTravelDocuments,
+  uploadTravelDocumentAttachment,
 } from "../lib/logistics/actions"
+import { pickAttachment } from "../lib/logistics/pick-attachment"
+import { openAttachment } from "../lib/logistics/open-attachment"
 import { getTrip } from "../lib/trips/actions"
 import { loadLogisticsCache } from "../lib/db/logistics-cache"
 import { readCachedAt } from "../lib/db/cache-freshness"
@@ -37,7 +42,14 @@ jest.mock("../lib/db/cache-freshness", () => ({
   ...jest.requireActual("../lib/db/cache-freshness"),
   readCachedAt: jest.fn(async () => new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()),
 }))
+jest.mock("../lib/logistics/open-attachment", () => ({
+  ...jest.requireActual("../lib/logistics/open-attachment"),
+  openAttachment: jest.fn(),
+}))
+jest.mock("../lib/logistics/pick-attachment", () => ({ pickAttachment: jest.fn() }))
 jest.mock("../lib/logistics/actions", () => ({
+  uploadTravelDocumentAttachment: jest.fn(),
+  deleteTravelDocumentAttachment: jest.fn(),
   getTravelDocuments: jest.fn(),
   getShuttleVehicles: jest.fn(),
   createTravelDocument: jest.fn(),
@@ -57,6 +69,10 @@ const mockDeleteTravelDocument = deleteTravelDocument as jest.Mock
 const mockCreateShuttleVehicle = createShuttleVehicle as jest.Mock
 const mockLoadLogisticsCache = loadLogisticsCache as jest.Mock
 const mockReadCachedAt = readCachedAt as jest.Mock
+const mockOpenAttachment = openAttachment as jest.Mock
+const mockPickAttachment = pickAttachment as jest.Mock
+const mockUploadAttachment = uploadTravelDocumentAttachment as jest.Mock
+const mockDeleteAttachment = deleteTravelDocumentAttachment as jest.Mock
 
 const LEADER = { id: "m-leader", role: "leader", user: { id: "leader-1", name: "Lea", surname: "Der" } }
 
@@ -68,6 +84,16 @@ beforeEach(() => {
   mockCreateTravelDocument.mockReset()
   mockDeleteTravelDocument.mockReset()
   mockCreateShuttleVehicle.mockReset()
+  mockOpenAttachment.mockReset().mockResolvedValue(undefined)
+  mockPickAttachment.mockReset()
+  mockUploadAttachment.mockReset()
+  mockDeleteAttachment.mockReset().mockResolvedValue(undefined)
+  // Removing a file confirms through Alert.alert (the destructive-action convention): tap the
+  // destructive button, the way the paddler would.
+  jest.spyOn(Alert, "alert").mockReset().mockImplementation((_title, _message, buttons) => {
+    buttons?.find((button) => button.style === "destructive")?.onPress?.()
+  })
+  jest.spyOn(Linking, "openURL").mockReset().mockResolvedValue(true)
   mockGetTrip.mockResolvedValue({ id: "trip-1", travellers: [LEADER] })
   mockGetSession.mockResolvedValue({ userId: "leader-1" })
   // Never cached, unless a test says otherwise: an empty cache with no
@@ -149,6 +175,178 @@ describe("LogisticsScreen", () => {
   })
 })
 
+describe("LogisticsScreen — what a saved document holds", () => {
+  const FERRY = {
+    id: "doc-1",
+    type: "transport",
+    name: "Ferry booking",
+    ownerId: "leader-1",
+    url: "https://ferries.example/booking/123",
+    notes: "Gate closes 30 minutes before departure.",
+    attachmentPath: "trip-1/doc-1/ferry-permit.pdf",
+  }
+
+  async function renderWith(documents: object[]) {
+    mockGetTravelDocuments.mockResolvedValue(documents)
+    mockGetShuttleVehicles.mockResolvedValue([])
+    return render(<LogisticsScreen />, { wrapper: WithCachedSurfaces })
+  }
+
+  it("shows the booking link and the notes that were saved with it", async () => {
+    const { findByText } = await renderWith([FERRY])
+
+    expect(await findByText("https://ferries.example/booking/123")).toBeTruthy()
+    expect(await findByText("Gate closes 30 minutes before departure.")).toBeTruthy()
+  })
+
+  it("opens the booking link in the phone's browser", async () => {
+    const { findByText } = await renderWith([FERRY])
+
+    await fireEvent.press(await findByText("https://ferries.example/booking/123"))
+
+    expect(Linking.openURL).toHaveBeenCalledWith("https://ferries.example/booking/123")
+  })
+
+  // The field is free text, so what a paddler pasted may be any scheme: only a web address is
+  // something to hand to the phone, the rest is shown and left alone.
+  it("shows a link that is not a web address without making it something to tap", async () => {
+    const { findByText } = await renderWith([{ ...FERRY, url: "tel:+34123456789" }])
+
+    await fireEvent.press(await findByText("tel:+34123456789"))
+
+    expect(Linking.openURL).not.toHaveBeenCalled()
+  })
+
+  it("lists the attached file by name and opens it when it is pressed", async () => {
+    const { findByLabelText } = await renderWith([FERRY])
+
+    await fireEvent.press(await findByLabelText("Open ferry-permit.pdf"))
+
+    await waitFor(() => expect(mockOpenAttachment).toHaveBeenCalledWith("doc-1", "trip-1/doc-1/ferry-permit.pdf"))
+  })
+
+  it("says why the file did not open instead of failing silently", async () => {
+    mockOpenAttachment.mockRejectedValue(new Error("No app on this phone can open this file."))
+    const { findByLabelText, findByText } = await renderWith([FERRY])
+
+    await fireEvent.press(await findByLabelText("Open ferry-permit.pdf"))
+
+    expect(await findByText("No app on this phone can open this file.")).toBeTruthy()
+  })
+
+  it("shows a document with nothing but a name as it always did", async () => {
+    const { findByText, queryByLabelText } = await renderWith([
+      { id: "doc-2", type: "permit", name: "Park permit", ownerId: "leader-1" },
+    ])
+
+    await findByText("Park permit")
+
+    expect(queryByLabelText(/^Open /)).toBeNull()
+  })
+})
+
+describe("LogisticsScreen — a document's attached file", () => {
+  const PICKED = { uri: "file:///cache/permit.pdf", name: "permit.pdf", mimeType: "application/pdf" }
+  const BARE = { id: "doc-1", type: "permit", name: "Park permit", ownerId: "leader-1" }
+  const ATTACHED = { ...BARE, attachmentPath: "trip-1/doc-1/old.pdf" }
+
+  async function renderWith(documents: object[]) {
+    mockGetTravelDocuments.mockResolvedValue(documents)
+    mockGetShuttleVehicles.mockResolvedValue([])
+    return render(<LogisticsScreen />, { wrapper: WithCachedSurfaces })
+  }
+
+  it("attaches the chosen file and shows it on the card", async () => {
+    mockPickAttachment.mockResolvedValue(PICKED)
+    mockUploadAttachment.mockResolvedValue({ ...BARE, attachmentPath: "trip-1/doc-1/permit.pdf" })
+    const { findByLabelText, findByText } = await renderWith([BARE])
+
+    await fireEvent.press(await findByLabelText("Attach a file to Park permit"))
+
+    expect(await findByLabelText("Open permit.pdf")).toBeTruthy()
+    expect(mockUploadAttachment).toHaveBeenCalledWith("doc-1", PICKED)
+    expect(await findByText("Park permit")).toBeTruthy()
+  })
+
+  it("changes nothing when the paddler backs out of the picker", async () => {
+    mockPickAttachment.mockResolvedValue(null)
+    const { findByLabelText } = await renderWith([BARE])
+
+    await fireEvent.press(await findByLabelText("Attach a file to Park permit"))
+
+    await waitFor(() => expect(mockPickAttachment).toHaveBeenCalled())
+    expect(mockUploadAttachment).not.toHaveBeenCalled()
+  })
+
+  it("says why a file was refused before it is sent", async () => {
+    mockPickAttachment.mockRejectedValue(new Error("Only PDF and Word files can be attached."))
+    const { findByLabelText, findByText } = await renderWith([BARE])
+
+    await fireEvent.press(await findByLabelText("Attach a file to Park permit"))
+
+    expect(await findByText("Only PDF and Word files can be attached.")).toBeTruthy()
+    expect(mockUploadAttachment).not.toHaveBeenCalled()
+  })
+
+  it("says why the server refused the upload, and keeps the card as it was", async () => {
+    mockPickAttachment.mockResolvedValue(PICKED)
+    mockUploadAttachment.mockRejectedValue(new Error("This document can no longer be edited."))
+    const { findByLabelText, findByText, queryByLabelText } = await renderWith([BARE])
+
+    await fireEvent.press(await findByLabelText("Attach a file to Park permit"))
+
+    expect(await findByText("This document can no longer be edited.")).toBeTruthy()
+    expect(queryByLabelText("Open permit.pdf")).toBeNull()
+  })
+
+  it("replaces a file that is already attached", async () => {
+    mockPickAttachment.mockResolvedValue(PICKED)
+    mockUploadAttachment.mockResolvedValue({ ...BARE, attachmentPath: "trip-1/doc-1/permit.pdf" })
+    const { findByLabelText, queryByLabelText } = await renderWith([ATTACHED])
+    await findByLabelText("Open old.pdf")
+
+    await fireEvent.press(await findByLabelText("Replace the file on Park permit"))
+
+    expect(await findByLabelText("Open permit.pdf")).toBeTruthy()
+    expect(queryByLabelText("Open old.pdf")).toBeNull()
+  })
+
+  it("removes the file after the paddler confirms", async () => {
+    const { findByLabelText, queryByLabelText } = await renderWith([ATTACHED])
+    await findByLabelText("Open old.pdf")
+
+    await fireEvent.press(await findByLabelText("Remove the file from Park permit"))
+
+    await waitFor(() => expect(mockDeleteAttachment).toHaveBeenCalledWith("doc-1"))
+    await waitFor(() => expect(queryByLabelText("Open old.pdf")).toBeNull())
+    expect(Alert.alert).toHaveBeenCalledWith("Remove old.pdf?", expect.any(String), expect.any(Array))
+  })
+
+  it("keeps the file when the paddler does not confirm", async () => {
+    jest.spyOn(Alert, "alert").mockImplementation(() => undefined)
+    const { findByLabelText } = await renderWith([ATTACHED])
+
+    await fireEvent.press(await findByLabelText("Remove the file from Park permit"))
+
+    expect(mockDeleteAttachment).not.toHaveBeenCalled()
+    expect(await findByLabelText("Open old.pdf")).toBeTruthy()
+  })
+
+  // A document belongs to whoever added it, and to the trip's leader.
+  it("offers a crew member no way to change someone else's document", async () => {
+    mockGetSession.mockResolvedValue({ userId: "crew-1" })
+    mockGetTrip.mockResolvedValue({
+      id: "trip-1",
+      travellers: [LEADER, { id: "m-crew", role: "crew", user: { id: "crew-1", name: "Cri", surname: "Crew" } }],
+    })
+    const { findByLabelText, queryByLabelText } = await renderWith([ATTACHED])
+    await findByLabelText("Open old.pdf")
+
+    expect(queryByLabelText("Replace the file on Park permit")).toBeNull()
+    expect(queryByLabelText("Remove the file from Park permit")).toBeNull()
+  })
+})
+
 describe("LogisticsScreen — offline", () => {
   const CACHED = {
     documents: [
@@ -195,7 +393,33 @@ describe("LogisticsScreen — offline", () => {
 
     expect(queryByLabelText("Add travel document")).toBeNull()
     expect(queryByLabelText("Delete National park permit")).toBeNull()
+    expect(queryByLabelText("Attach a file to National park permit")).toBeNull()
     expect(queryByText("Join")).toBeNull()
+  })
+
+  // The file sits behind a signed link the server issues on request, so offline it is named but
+  // cannot be opened; the link and notes were cached with the document and still read.
+  it("names the attached file without offering to open it, and keeps the saved notes", async () => {
+    mockGetTravelDocuments.mockRejectedValue(new Error(OFFLINE_ERROR_MESSAGE))
+    mockLoadLogisticsCache.mockResolvedValue({
+      ...CACHED,
+      documents: [
+        {
+          ...CACHED.documents[0],
+          notes: "Bring the original.",
+          attachmentPath: "trip-1/doc-1/permit.pdf",
+        },
+      ],
+    })
+
+    const { findByText, getByText, queryByLabelText } = await render(<LogisticsScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+    await findByText("National park permit")
+
+    expect(getByText("Bring the original.")).toBeTruthy()
+    expect(getByText("permit.pdf")).toBeTruthy()
+    expect(queryByLabelText("Open permit.pdf")).toBeNull()
   })
 
   it("leaves the network error to the banner", async () => {
