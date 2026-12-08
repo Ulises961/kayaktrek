@@ -1,16 +1,13 @@
 import { File, Paths } from "expo-file-system"
 import * as IntentLauncher from "expo-intent-launcher"
 
+import { attachmentFileName } from "@shared/travel-documents/attachment"
+
 import { apiGet } from "../api/client"
 import { mimeTypeOf } from "./attachment-types"
 
 // FLAG_GRANT_READ_URI_PERMISSION: the viewer is given this one file, not the app's storage.
 const GRANT_READ_URI_PERMISSION = 1
-
-/** The stored path is `<trip>/<document>/<name>`; the name is what the paddler uploaded. */
-export function attachmentFileName(attachmentPath: string): string {
-  return attachmentPath.split("/").pop() ?? attachmentPath
-}
 
 // Opens a travel document's attachment in whichever app the paddler picks. The file lives in private
 // storage behind a short-lived signed link, so it is fetched to the phone's cache first and then

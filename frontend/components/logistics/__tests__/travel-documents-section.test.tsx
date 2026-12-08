@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest"
 import { render, screen } from "@testing-library/react"
 import { TravelDocumentsSection } from "../travel-documents-section"
 import type { TravelDocument } from "@/lib/dtos/travel-document"
+import { attachmentFileName } from "@/lib/travel-documents/attachment"
 
 const TODAY = "2026-07-15"
 
@@ -80,14 +81,26 @@ describe("TravelDocumentsSection", () => {
     expect(link).toBeDefined()
   })
 
-  it("shows a download button when attachmentPath is set", () => {
+  it("names the link by its address, cut short with an ellipsis when it is long", () => {
+    const url = "https://booking.example.com/reservations/long-confirmation-path"
+    render(<TravelDocumentsSection documents={[makeDoc({ url })]} today={TODAY} />)
+    const link = screen.getByRole("link", { name: url })
+    expect(link.getAttribute("href")).toBe(url)
+    expect(link.querySelector("span")?.className).toContain("truncate")
+  })
+
+  it("shows a download button named by the file when attachmentPath is set", () => {
     render(
       <TravelDocumentsSection
         documents={[makeDoc({ attachmentPath: "trips/abc/doc1/voucher.pdf" })]}
         today={TODAY}
       />,
     )
-    expect(screen.getByText(/download/i)).toBeDefined()
+    const download = screen.getByRole("button", {
+      name: attachmentFileName("trips/abc/doc1/voucher.pdf"),
+    })
+    expect(download).toBeDefined()
+    expect(download.querySelector("span")?.className).toContain("truncate")
   })
 
   it("groups documents by type — shows both type headings when both present", () => {

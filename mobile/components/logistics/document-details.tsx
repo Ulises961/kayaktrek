@@ -3,13 +3,14 @@ import { useState } from "react"
 import { Alert, Linking, Pressable } from "react-native"
 
 import type { TravelDocument } from "@shared/dtos/travel-document"
+import { attachmentFileName } from "@shared/travel-documents/attachment"
 import { lightTokens, palette } from "@shared/tokens"
 
 import { Button } from "@mobile/components/ui/button"
 import { Row, Stack } from "@mobile/components/ui/layout"
 import { Text } from "@mobile/components/ui/text"
 import { deleteTravelDocumentAttachment, uploadTravelDocumentAttachment } from "@mobile/lib/logistics/actions"
-import { attachmentFileName, openAttachment } from "@mobile/lib/logistics/open-attachment"
+import { openAttachment } from "@mobile/lib/logistics/open-attachment"
 import { pickAttachment } from "@mobile/lib/logistics/pick-attachment"
 
 // The link is free text, so only a web address is handed to the phone; anything else (a phone

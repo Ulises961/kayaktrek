@@ -1,7 +1,7 @@
 import * as IntentLauncher from "expo-intent-launcher"
 
 import { apiGet } from "../../api/client"
-import { attachmentFileName, openAttachment } from "../open-attachment"
+import { openAttachment } from "../open-attachment"
 
 jest.mock("../../api/client", () => ({ apiGet: jest.fn() }))
 jest.mock("expo-intent-launcher", () => ({ startActivityAsync: jest.fn() }))
@@ -38,13 +38,6 @@ beforeEach(() => {
   jest.clearAllMocks()
   mockApiGet.mockResolvedValue({ url: "https://files.example/signed?token=abc" })
   mockStartActivity.mockResolvedValue({ resultCode: 0 })
-})
-
-describe("attachmentFileName", () => {
-  it("is the last part of the stored path, which is the name the file was uploaded under", () => {
-    expect(attachmentFileName(KEY)).toBe("ferry-permit.pdf")
-    expect(attachmentFileName("plain.docx")).toBe("plain.docx")
-  })
 })
 
 describe("openAttachment", () => {
