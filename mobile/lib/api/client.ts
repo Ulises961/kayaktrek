@@ -64,7 +64,9 @@ async function apiFetch(path: string, options: RequestInit = {}, retry = true): 
     res = await fetch(`${API_URL}${versionPath(path)}`, {
       ...options,
       headers: {
-        "Content-Type": "application/json",
+        // A multipart body is left without one: the runtime writes the type with the boundary
+        // that separates the parts, and a fixed JSON type would hide the file from the server.
+        ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
         // Sent on every request, not just login: the backend re-resolves the device label
         // on refresh too, which is what heals sessions opened before this existed.
         "User-Agent": appUserAgent(),
@@ -139,6 +141,15 @@ export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
 export async function apiPut<T>(path: string, body: unknown): Promise<T> {
   const res = await apiFetch(path, { method: "PUT", body: JSON.stringify(body) })
   if (!res.ok) throw await apiError("PUT", path, res)
+  return res.json() as Promise<T>
+}
+
+// A multipart POST, for the one thing JSON cannot carry: a file. The caller builds the form (a
+// file part is `{ uri, name, type }` on React Native). The token refresh retry sends the same form
+// again, which works because a file part is read from its uri when sent, not held in memory.
+export async function apiUpload<T>(path: string, formData: FormData): Promise<T> {
+  const res = await apiFetch(path, { method: "POST", body: formData })
+  if (!res.ok) throw await apiError("POST", path, res)
   return res.json() as Promise<T>
 }
 

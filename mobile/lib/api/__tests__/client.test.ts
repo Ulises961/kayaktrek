@@ -1,4 +1,4 @@
-import { apiGet, SessionExpiredError } from "../client"
+import { ApiError, apiGet, apiUpload, SessionExpiredError } from "../client"
 import { getAccessToken } from "../../auth/token-store"
 import { refreshSession } from "../../auth/refresh"
 
@@ -78,6 +78,74 @@ describe("apiGet", () => {
     ;(globalThis.fetch as jest.Mock).mockRejectedValue(new TypeError("Network request failed"))
 
     await expect(apiGet("/api/trip/all")).rejects.toThrow(
+      "Could not reach the server. Please check your connection and try again.",
+    )
+  })
+})
+
+describe("apiUpload", () => {
+  function formWithFile(): FormData {
+    const form = new FormData()
+    form.append("file", { uri: "file:///cache/permit.pdf", name: "permit.pdf", type: "application/pdf" } as unknown as Blob)
+    return form
+  }
+
+  beforeEach(() => {
+    mockGetAccessToken.mockReset().mockResolvedValue("stored-token")
+    mockRefreshSession.mockReset()
+    globalThis.fetch = jest.fn()
+  })
+
+  // A multipart body names its own boundary in the Content-Type, which only the runtime can
+  // write: a fixed "application/json" there makes the server read the file as a malformed
+  // JSON body.
+  it("posts the form with the token and without a Content-Type of its own", async () => {
+    const form = formWithFile()
+    ;(globalThis.fetch as jest.Mock).mockResolvedValue({ ok: true, status: 200, json: async () => ({ id: "doc-1" }) })
+
+    const result = await apiUpload<{ id: string }>("/api/travel-document/doc-1/attachment", form)
+
+    expect(result).toEqual({ id: "doc-1" })
+    const [, init] = (globalThis.fetch as jest.Mock).mock.calls[0]
+    expect(init.method).toBe("POST")
+    expect(init.body).toBe(form)
+    expect(init.headers.Authorization).toBe("Bearer stored-token")
+    expect(init.headers).not.toHaveProperty("Content-Type")
+  })
+
+  it("sends the same form again after a successful refresh on 401", async () => {
+    const form = formWithFile()
+    mockRefreshSession.mockResolvedValue(true)
+    ;(globalThis.fetch as jest.Mock)
+      .mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({}) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ id: "doc-1" }) })
+
+    await apiUpload("/api/travel-document/doc-1/attachment", form)
+
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2)
+    expect((globalThis.fetch as jest.Mock).mock.calls[1][1].body).toBe(form)
+  })
+
+  it("surfaces the server's own reason when it refuses the file", async () => {
+    ;(globalThis.fetch as jest.Mock).mockResolvedValue({
+      ok: false,
+      status: 400,
+      json: async () => ({ message: "File exceeds the 10 MB limit." }),
+    })
+
+    const failure = (await apiUpload("/api/travel-document/doc-1/attachment", formWithFile()).catch(
+      (error: unknown) => error,
+    )) as ApiError
+
+    expect(failure).toBeInstanceOf(ApiError)
+    expect(failure.message).toBe("File exceeds the 10 MB limit.")
+    expect(failure.status).toBe(400)
+  })
+
+  it("normalizes a network-transport failure into a friendly message", async () => {
+    ;(globalThis.fetch as jest.Mock).mockRejectedValue(new TypeError("Network request failed"))
+
+    await expect(apiUpload("/api/travel-document/doc-1/attachment", formWithFile())).rejects.toThrow(
       "Could not reach the server. Please check your connection and try again.",
     )
   })

@@ -9,14 +9,12 @@ import {
   type ShuttleVehicleFields,
 } from "@shared/dtos/shuttle-vehicle"
 
-import { apiDelete, apiGet, apiPatch, apiPost } from "../api/client"
+import { apiDelete, apiGet, apiPatch, apiPost, apiUpload } from "../api/client"
 
 // Mobile port of frontend/lib/travel-documents/actions.ts and
 // frontend/lib/shuttle/actions.ts (M30 WP2) — same endpoints, throw-on-failure
-// convention (see lib/trips/actions.ts's crew mutations). File-attachment
-// upload/download is deliberately out of scope: mobile has no document-picker or
-// multipart-upload machinery yet (net-new capability, not a logistics-specific gap)
-// — `url`/`confirmationNumber` still cover the common "here's my booking" case.
+// convention (see lib/trips/actions.ts's crew mutations). A document's attached
+// file is uploaded and removed here; opening it is lib/logistics/open-attachment.ts.
 
 export async function getTravelDocuments(tripId: string): Promise<TravelDocument[]> {
   const raw = await apiGet<unknown[]>(`/api/travel-document/${tripId}/all`)
@@ -40,6 +38,26 @@ export async function updateTravelDocument(
 
 export async function deleteTravelDocument(documentId: string): Promise<void> {
   await apiDelete(`/api/travel-document/${documentId}`)
+}
+
+// A file chosen on the phone, as the document picker returns it: already copied into the app's own
+// cache, so `uri` can be read when the form is sent.
+export type AttachmentFile = { uri: string; name: string; mimeType: string }
+
+export async function uploadTravelDocumentAttachment(
+  documentId: string,
+  file: AttachmentFile,
+): Promise<TravelDocument> {
+  const form = new FormData()
+  // React Native reads a file part from its uri; the cast is the one place the web `Blob` type
+  // and the native `{ uri, name, type }` part disagree.
+  form.append("file", { uri: file.uri, name: file.name, type: file.mimeType } as unknown as Blob)
+  const raw = await apiUpload<unknown>(`/api/travel-document/${documentId}/attachment`, form)
+  return TravelDocumentSchema.parse(raw)
+}
+
+export async function deleteTravelDocumentAttachment(documentId: string): Promise<void> {
+  await apiDelete(`/api/travel-document/${documentId}/attachment`)
 }
 
 export async function getShuttleVehicles(tripId: string): Promise<ShuttleVehicle[]> {

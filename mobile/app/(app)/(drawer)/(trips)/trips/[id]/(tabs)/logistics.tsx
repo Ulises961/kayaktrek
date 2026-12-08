@@ -359,7 +359,14 @@ export default function LogisticsScreen() {
                         Confirmation: {doc.confirmationNumber}
                       </Text>
                     )}
-                    <DocumentDetails document={doc} canOpenAttachment={!isShowingCache} />
+                    <DocumentDetails
+                      document={doc}
+                      online={!isShowingCache}
+                      canManageAttachment={doc.ownerId === currentUserId || isLeader}
+                      onChanged={(changed) =>
+                        setDocuments((prev) => (prev ? prev.map((d) => (d.id === changed.id ? changed : d)) : prev))
+                      }
+                    />
                     {(doc.ownerId === currentUserId || isLeader) && doc.id && (
                       <Row className="justify-end pt-1">
                         <Button

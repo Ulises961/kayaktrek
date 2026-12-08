@@ -1,13 +1,16 @@
-import { LinkIcon, PaperclipIcon } from "lucide-react-native"
+import { LinkIcon, PaperclipIcon, RefreshCwIcon, XIcon } from "lucide-react-native"
 import { useState } from "react"
-import { Linking, Pressable } from "react-native"
+import { Alert, Linking, Pressable } from "react-native"
 
 import type { TravelDocument } from "@shared/dtos/travel-document"
-import { palette } from "@shared/tokens"
+import { lightTokens, palette } from "@shared/tokens"
 
+import { Button } from "@mobile/components/ui/button"
 import { Row, Stack } from "@mobile/components/ui/layout"
 import { Text } from "@mobile/components/ui/text"
+import { deleteTravelDocumentAttachment, uploadTravelDocumentAttachment } from "@mobile/lib/logistics/actions"
 import { attachmentFileName, openAttachment } from "@mobile/lib/logistics/open-attachment"
+import { pickAttachment } from "@mobile/lib/logistics/pick-attachment"
 
 // The link is free text, so only a web address is handed to the phone; anything else (a phone
 // number, an app's own scheme) is shown as typed and left alone.
@@ -16,34 +19,66 @@ function isWebAddress(url: string): boolean {
 }
 
 // What a travel document holds beyond its name, type and dates: the booking link, the notes and
-// the attached file (M43). `canOpenAttachment` is false while the screen shows its offline copy:
-// the file sits behind a signed link the server issues on request, so it is named and not opened.
+// the attached file (M43). The file sits behind a signed link the server issues on request, so
+// while the screen shows its offline copy `online` is false: the file is named and cannot be
+// opened, attached, replaced or removed. `canManageAttachment` is the document's owner or the
+// trip's leader, who are the ones the server lets change it; `onChanged` hands the screen the
+// document as it now is.
 export function DocumentDetails({
   document,
-  canOpenAttachment,
+  online,
+  canManageAttachment,
+  onChanged,
 }: {
   document: TravelDocument
-  canOpenAttachment: boolean
+  online: boolean
+  canManageAttachment: boolean
+  onChanged: (document: TravelDocument) => void
 }) {
-  const [opening, setOpening] = useState(false)
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function open(documentId: string, attachmentPath: string) {
+  // One place for the busy flag and the message every action on the file shares.
+  async function run(failureMessage: string, action: () => Promise<void>) {
     setError(null)
-    setOpening(true)
+    setBusy(true)
     try {
-      await openAttachment(documentId, attachmentPath)
+      await action()
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "The file could not be opened.")
+      setError(caught instanceof Error ? caught.message : failureMessage)
     } finally {
-      setOpening(false)
+      setBusy(false)
     }
   }
 
-  const { id, url, notes, attachmentPath } = document
-  if (!url && !notes && !attachmentPath) return null
-
+  const { id, name, url, notes, attachmentPath } = document
   const fileName = attachmentPath ? attachmentFileName(attachmentPath) : null
+  const canManage = online && canManageAttachment && !!id
+
+  if (!url && !notes && !attachmentPath && !canManage) return null
+
+  function pickAndUpload(documentId: string) {
+    void run("The file could not be attached.", async () => {
+      const file = await pickAttachment()
+      if (!file) return
+      onChanged(await uploadTravelDocumentAttachment(documentId, file))
+    })
+  }
+
+  function confirmRemoval(documentId: string, removedName: string) {
+    Alert.alert(`Remove ${removedName}?`, "The file is deleted from this document for everyone on the trip.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: () =>
+          void run("The file could not be removed.", async () => {
+            await deleteTravelDocumentAttachment(documentId)
+            onChanged({ ...document, attachmentPath: null })
+          }),
+      },
+    ])
+  }
 
   return (
     <Stack className="gap-1 pt-1">
@@ -51,11 +86,7 @@ export function DocumentDetails({
         <Row className="items-center gap-1">
           <LinkIcon size={12} color={palette.ocean500} />
           {isWebAddress(url) ? (
-            <Pressable
-              accessibilityRole="link"
-              onPress={() => void Linking.openURL(url)}
-              className="flex-1"
-            >
+            <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(url)} className="flex-1">
               <Text className="text-xs text-primary underline" numberOfLines={1}>
                 {url}
               </Text>
@@ -71,13 +102,13 @@ export function DocumentDetails({
       {fileName && attachmentPath && (
         <Row className="items-center gap-1">
           <PaperclipIcon size={12} color={palette.ocean500} />
-          {canOpenAttachment && id ? (
+          {online && id ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Open ${fileName}`}
-              disabled={opening}
-              onPress={() => void open(id, attachmentPath)}
-              className={`flex-1 ${opening ? "opacity-50" : ""}`}
+              disabled={busy}
+              onPress={() => void run("The file could not be opened.", () => openAttachment(id, attachmentPath))}
+              className={`flex-1 ${busy ? "opacity-50" : ""}`}
             >
               <Text className="text-xs text-primary underline" numberOfLines={1}>
                 {fileName}
@@ -88,6 +119,42 @@ export function DocumentDetails({
               {fileName}
             </Text>
           )}
+          {canManage && id && (
+            <>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                accessibilityLabel={`Replace the file on ${name}`}
+                disabled={busy}
+                onPress={() => pickAndUpload(id)}
+              >
+                <RefreshCwIcon size={14} color={palette.ocean700} />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                accessibilityLabel={`Remove the file from ${name}`}
+                disabled={busy}
+                onPress={() => confirmRemoval(id, fileName)}
+              >
+                <XIcon size={14} color={lightTokens.destructive} />
+              </Button>
+            </>
+          )}
+        </Row>
+      )}
+      {!attachmentPath && canManage && id && (
+        <Row className="justify-start">
+          <Button
+            variant="outline"
+            size="sm"
+            accessibilityLabel={`Attach a file to ${name}`}
+            disabled={busy}
+            onPress={() => pickAndUpload(id)}
+          >
+            <PaperclipIcon size={14} color={palette.ocean700} />
+            <Text className="text-xs">Attach file</Text>
+          </Button>
         </Row>
       )}
       {error && <Text className="text-xs text-destructive">{error}</Text>}
