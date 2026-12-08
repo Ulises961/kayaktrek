@@ -13,6 +13,7 @@ import { AddDocumentDialog } from "./add-document-dialog"
 import { EditDocumentDialog } from "./edit-document-dialog"
 import { DeleteDocumentButton } from "./delete-document-button"
 import { getTravelDocumentAttachmentUrl } from "@/lib/travel-documents/actions"
+import { attachmentFileName } from "@/lib/travel-documents/attachment"
 import { formatDayDate } from "@/lib/utils/date"
 import {
   TRAVEL_DOCUMENT_TYPES,
@@ -82,7 +83,13 @@ function StatusBadge({ status, expiryDate }: { status: DocStatus; expiryDate?: s
 
 // ── Attachment download link ─────────────────────────────────────────────────
 
-function AttachmentDownload({ documentId }: { documentId: string }) {
+function AttachmentDownload({
+  documentId,
+  attachmentPath,
+}: {
+  documentId: string
+  attachmentPath: string
+}) {
   async function handleDownload() {
     const result = await getTravelDocumentAttachmentUrl(documentId)
     if (result.success) window.open(result.url, "_blank")
@@ -92,11 +99,11 @@ function AttachmentDownload({ documentId }: { documentId: string }) {
     <button
       type="button"
       onClick={handleDownload}
-      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs transition-colors"
+      className="text-muted-foreground hover:text-foreground inline-flex max-w-full min-w-0 items-center gap-1 text-xs transition-colors"
     >
-      <PaperclipIcon className="size-3" />
-      <DownloadIcon className="size-3" />
-      Download
+      <PaperclipIcon className="size-3 shrink-0" />
+      <span className="truncate">{attachmentFileName(attachmentPath)}</span>
+      <DownloadIcon className="size-3 shrink-0" />
     </button>
   )
 }
@@ -174,13 +181,15 @@ function DocumentRow({ doc, today, canEdit, onEdit, tripId }: DocumentRowProps) 
               href={doc.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-primary inline-flex items-center gap-1 text-xs hover:underline"
+              className="text-primary inline-flex max-w-full min-w-0 items-center gap-1 text-xs hover:underline"
             >
-              <ExternalLinkIcon className="size-3" />
-              Open booking
+              <ExternalLinkIcon className="size-3 shrink-0" />
+              <span className="truncate">{doc.url}</span>
             </a>
           )}
-          {doc.attachmentPath && doc.id && <AttachmentDownload documentId={doc.id} />}
+          {doc.attachmentPath && doc.id && (
+            <AttachmentDownload documentId={doc.id} attachmentPath={doc.attachmentPath} />
+          )}
         </div>
       </div>
     </div>

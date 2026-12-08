@@ -29,6 +29,7 @@ import { getTrip } from "@mobile/lib/trips/actions"
 import { Badge } from "@mobile/components/ui/badge"
 import { Button } from "@mobile/components/ui/button"
 import { Card, CardContent } from "@mobile/components/ui/card"
+import { DocumentDetails } from "@mobile/components/logistics/document-details"
 import { Chip } from "@mobile/components/ui/chip"
 import { EmptyPanel } from "@mobile/components/ui/empty-panel"
 import { Input } from "@mobile/components/ui/input"
@@ -53,8 +54,8 @@ const TYPE_LABEL: Record<TravelDocumentType, string> = {
 // Mobile port of frontend/components/trips/tabs/logistics-tab.tsx — travel documents
 // and shuttle vehicles, matching the web `/trips/[id]/logistics` tab's own scope
 // exactly (it doesn't render shore contact either; that's Float plan's job on both
-// platforms). File-attachment upload/download is out of scope (see
-// lib/logistics/actions.ts's comment); every other field is full parity.
+// platforms). A document's link, notes and attached file are shown on its card
+// (components/logistics/document-details.tsx).
 export default function LogisticsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const [trip, setTrip] = useState<Trip | null>(null)
@@ -358,6 +359,14 @@ export default function LogisticsScreen() {
                         Confirmation: {doc.confirmationNumber}
                       </Text>
                     )}
+                    <DocumentDetails
+                      document={doc}
+                      online={!isShowingCache}
+                      canManageAttachment={doc.ownerId === currentUserId || isLeader}
+                      onChanged={(changed) =>
+                        setDocuments((prev) => (prev ? prev.map((d) => (d.id === changed.id ? changed : d)) : prev))
+                      }
+                    />
                     {(doc.ownerId === currentUserId || isLeader) && doc.id && (
                       <Row className="justify-end pt-1">
                         <Button
