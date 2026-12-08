@@ -185,7 +185,7 @@ export default function FloatPlanScreen() {
   return (
     <Screen edges={["bottom"]}>
       <RouterStack.Screen options={{ title: "Float plan" }} />
-      <ScrollView contentContainerClassName="gap-4 p-4">
+      <ScrollView contentContainerClassName="gap-4 p-4" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {/* No detail for the banner: the shore contact card below already says it
             needs a connection, right where someone looking for it will look. */}
         <OfflineNotice visible={isOffline} cachedAt={cachedAt} onRetry={() => void load()} />

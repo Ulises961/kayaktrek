@@ -393,6 +393,16 @@ describe("LogisticsScreen — editing a document", () => {
     return render(<LogisticsScreen />, { wrapper: WithCachedSurfaces })
   }
 
+  // With the keyboard open, a tap on Save must reach Save: by default the first tap on a
+  // scroll view only dismisses the keyboard, and the save is never sent.
+  it("lets Save take the first tap while the keyboard is open", async () => {
+    const { root, findByText } = await renderWith([PERMIT])
+
+    await findByText("Park permit")
+
+    expect(root?.queryAll((node) => node.props.keyboardShouldPersistTaps === "handled").length).toBeGreaterThan(0)
+  })
+
   it("turns the card into its form with one pencil, and Save and Cancel in its place", async () => {
     const { findByLabelText, findByDisplayValue, findByTestId, queryByLabelText } = await renderWith([PERMIT])
 

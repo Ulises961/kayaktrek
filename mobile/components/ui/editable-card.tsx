@@ -62,7 +62,7 @@ export function EditableCard({
   /** Prefix of the controls' test ids: `-edit`, `-save`, `-cancel`, `-delete` and `-error`. */
   testID: string
   title: string
-  /** Shown beside the title, before the corner control: a badge, for example. */
+  /** Shown on its own line under the title, so it never shares the corner with the controls: a badge, for example. */
   accessory?: ReactNode
   /** The pencil's accessibility label: what it edits. */
   editLabel: string
@@ -118,39 +118,43 @@ export function EditableCard({
 
   return (
     <Card>
-      <Row className="items-center justify-between gap-2 pb-3">
-        <CardTitle className="flex-1" numberOfLines={1}>
-          {title}
-        </CardTitle>
-        {accessory}
-        {editing ? (
-          <>
-            <Button variant="outline" size="sm" disabled={busy} onPress={cancel} testID={`${testID}-cancel`}>
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              disabled={busy}
-              onPress={() => void run(saveRegisteredForm, "Couldn't save the changes.")}
-              testID={`${testID}-save`}
-            >
-              {busy ? "Saving…" : "Save"}
-            </Button>
-          </>
-        ) : (
-          canEdit &&
-          !editBlockedNote && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onPress={() => setEditing(true)}
-              accessibilityLabel={editLabel}
-              icon={<PencilIcon size={16} color={palette.ocean700} />}
-              testID={`${testID}-edit`}
-            />
-          )
-        )}
-      </Row>
+      <Stack className="gap-1.5 pb-3">
+        <Row className="items-center justify-between gap-2">
+          <CardTitle className="flex-1" numberOfLines={1}>
+            {title}
+          </CardTitle>
+          <Row className="items-center gap-2" testID={`${testID}-corner`}>
+            {editing ? (
+              <>
+                <Button variant="outline" size="sm" disabled={busy} onPress={cancel} testID={`${testID}-cancel`}>
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  onPress={() => void run(saveRegisteredForm, "Couldn't save the changes.")}
+                  testID={`${testID}-save`}
+                >
+                  {busy ? "Saving…" : "Save"}
+                </Button>
+              </>
+            ) : (
+              canEdit &&
+              !editBlockedNote && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onPress={() => setEditing(true)}
+                  accessibilityLabel={editLabel}
+                  icon={<PencilIcon size={16} color={palette.ocean700} />}
+                  testID={`${testID}-edit`}
+                />
+              )
+            )}
+          </Row>
+        </Row>
+        {accessory && <Row className="items-center gap-2">{accessory}</Row>}
+      </Stack>
       <CardContent>
         {editing ? (
           <Stack className="gap-4">

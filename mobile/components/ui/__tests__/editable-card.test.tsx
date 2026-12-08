@@ -1,4 +1,4 @@
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native"
+import { act, fireEvent, render, waitFor, within } from "@testing-library/react-native"
 import { useState } from "react"
 import { Alert } from "react-native"
 import { z } from "zod"
@@ -188,6 +188,31 @@ describe("EditableCard — editing", () => {
     await fireEvent.press(getByTestId("spot-edit"))
 
     expect(queryByTestId("spot-error")).toBeNull()
+  })
+})
+
+describe("EditableCard — accessory", () => {
+  it("keeps the badge in view, on its own line below the title, while the card is edited", async () => {
+    const { getByText, getByTestId } = await render(
+      <EditableCard
+        testID="spot"
+        title="Spot"
+        accessory={<Text>Permit</Text>}
+        editLabel="Edit spot"
+        canEdit
+        form={<NameForm onSave={jest.fn()} />}
+      >
+        <Text>Cap de Creus, seen</Text>
+      </EditableCard>,
+    )
+    await fireEvent.press(getByTestId("spot-edit"))
+
+    expect(getByText("Permit")).toBeTruthy()
+    // The corner holds the controls alone, so a badge never competes with them for room.
+    const corner = within(getByTestId("spot-corner"))
+    expect(corner.getByTestId("spot-save")).toBeTruthy()
+    expect(corner.getByTestId("spot-cancel")).toBeTruthy()
+    expect(corner.queryByText("Permit")).toBeNull()
   })
 })
 

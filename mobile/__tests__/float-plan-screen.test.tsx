@@ -78,6 +78,17 @@ describe("FloatPlanScreen", () => {
       },
     ]
 
+    // With the keyboard open, a tap on Save must reach Save: by default the first tap on a
+    // scroll view only dismisses the keyboard, and the save is never sent.
+    it("lets Save take the first tap while the keyboard is open", async () => {
+      mockGetTrip.mockResolvedValue({ state: "happening", travellers: crew })
+
+      const { root, findByTestId } = await render(<FloatPlanScreen />, { wrapper: WithCachedSurfaces })
+      await findByTestId("my-details-edit")
+
+      expect(root?.queryAll((node) => node.props.keyboardShouldPersistTaps === "handled").length).toBeGreaterThan(0)
+    })
+
     it("offers the pencil on the paddler's own card only", async () => {
       mockGetTrip.mockResolvedValue({ state: "happening", travellers: crew })
 

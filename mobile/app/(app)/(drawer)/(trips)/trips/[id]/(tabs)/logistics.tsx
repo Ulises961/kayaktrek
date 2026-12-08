@@ -230,7 +230,7 @@ export default function LogisticsScreen() {
       <OfflineNotice visible={isShowingCache} cachedAt={cachedAt} onRetry={() => void load()}>
         Adding and removing documents or vehicles, and joining a vehicle, need a connection.
       </OfflineNotice>
-      <ScrollView contentContainerClassName="gap-5 p-4">
+      <ScrollView contentContainerClassName="gap-5 p-4" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {error && !needsConnection && <Text className="text-center text-destructive">{error}</Text>}
 
         {/* Travel documents */}
