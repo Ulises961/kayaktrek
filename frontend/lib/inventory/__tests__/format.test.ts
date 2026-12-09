@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest"
-import { bucketByCategory, gearTypeNoun, packProgress, UNCATEGORISED_LABEL } from "../format"
+import {
+  bucketByCategory,
+  gearTypeNoun,
+  nameSaysGearType,
+  packProgress,
+  UNCATEGORISED_LABEL,
+} from "../format"
 
 describe("bucketByCategory", () => {
   it("buckets entries by trimmed, case-folded category, displaying first-seen casing", () => {
@@ -91,5 +97,31 @@ describe("gearTypeNoun", () => {
   it("keeps an acronym as written", () => {
     expect(gearTypeNoun("VHF radio")).toBe("VHF radio")
     expect(gearTypeNoun("PLB / EPIRB")).toBe("PLB / EPIRB")
+  })
+})
+
+describe("nameSaysGearType", () => {
+  it("is true when the item's name already says what it is", () => {
+    expect(nameSaysGearType("Paddle", "Paddle")).toBe(true)
+    expect(nameSaysGearType("Spare paddle", "Paddle")).toBe(true)
+    expect(nameSaysGearType("Deck compass", "Compass")).toBe(true)
+    expect(nameSaysGearType("Dry bags", "Dry bag")).toBe(true)
+  })
+
+  it("reads a type by its main phrase, before any alternative or detail", () => {
+    expect(nameSaysGearType("Tent", "Tent / tarp")).toBe(true)
+    expect(nameSaysGearType("Old PFD", "PFD (buoyancy aid)")).toBe(true)
+    expect(nameSaysGearType("Head torch + batteries", "Head torch")).toBe(true)
+    expect(nameSaysGearType("Mug", "Mug + utensils")).toBe(true)
+  })
+
+  it("accepts a name that is the start of the type's", () => {
+    expect(nameSaysGearType("VHF", "VHF radio")).toBe(true)
+  })
+
+  it("is false when the name does not say it", () => {
+    expect(nameSaysGearType("Werner Camano", "Paddle")).toBe(false)
+    expect(nameSaysGearType("Daily meals", "Food")).toBe(false)
+    expect(nameSaysGearType("Hilleberg Soulo", "Tent / tarp")).toBe(false)
   })
 })
