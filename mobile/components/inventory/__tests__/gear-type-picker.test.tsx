@@ -174,6 +174,18 @@ describe("GearTypePicker", () => {
     expect(screen.getByText("Choose what this is")).toBeTruthy()
   })
 
+  it("reads as quiet text inline: the type's name, or Set type", async () => {
+    await renderPicker({ inline: true, value: PADDLE.id })
+    expect(screen.getByLabelText("Gear type")).toHaveTextContent("Paddle")
+  })
+
+  it("offers Set type inline when no type is chosen", async () => {
+    await renderPicker({ inline: true })
+    expect(screen.getByLabelText("Gear type")).toHaveTextContent("Set type")
+    await open()
+    expect(screen.getByText("Choose what this is")).toBeTruthy()
+  })
+
   it("cannot be opened while disabled", async () => {
     await renderPicker({ disabled: true })
     await open()

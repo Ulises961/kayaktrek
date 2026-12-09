@@ -7,6 +7,7 @@ import { ActivityIndicator, Alert, RefreshControl, ScrollView } from "react-nati
 import type { GearType } from "@shared/dtos/gear-type"
 import type { Item } from "@shared/dtos/item"
 import type { ItemCategory } from "@shared/dtos/item-category"
+import { nameSaysGearType } from "@shared/inventory/format"
 import { lightTokens, palette } from "@shared/tokens"
 
 import { GearTypePicker } from "@mobile/components/inventory/gear-type-picker"
@@ -411,9 +412,27 @@ export default function GearScreen() {
                 <Card key={item.id}>
                   <CardContent className="gap-2">
                     <Row className="justify-between gap-2">
-                      <Text className="flex-1 text-sm font-medium" numberOfLines={1}>
-                        {item.name}
-                      </Text>
+                      <Stack className="flex-1 gap-0.5">
+                        <Text className="text-sm font-medium" numberOfLines={1}>
+                          {item.name}
+                        </Text>
+                        {/* What it is (M44), which decides the requirement it can cover. Left
+                            out where the name already says it: "Spare paddle" is a Paddle. */}
+                        {!(item.gearType && nameSaysGearType(item.name, item.gearType.name)) && (
+                          <GearTypePicker
+                            inline
+                            gearTypes={gearTypes}
+                            value={chosenTypeId(item, gearTypes)}
+                            onChange={(gearType) => void changeGearType(item, gearType)}
+                            disabled={isOffline || busyId === item.id}
+                            label={
+                              item.gearType
+                                ? `Change the type of ${item.name}`
+                                : `Set the type of ${item.name}`
+                            }
+                          />
+                        )}
+                      </Stack>
                       <Button
                         variant="ghost"
                         size="icon-sm"
@@ -424,15 +443,6 @@ export default function GearScreen() {
                         icon={<Trash2Icon size={14} color={lightTokens.destructive} />}
                       />
                     </Row>
-
-                    {/* What it is (M44): decides which group requirement it can cover. */}
-                    <GearTypePicker
-                      gearTypes={gearTypes}
-                      value={chosenTypeId(item, gearTypes)}
-                      onChange={(gearType) => void changeGearType(item, gearType)}
-                      disabled={isOffline || busyId === item.id}
-                      label={`Type of ${item.name}`}
-                    />
 
                     {/* M10's cross-trip personalisation, and the only thing on this
                         screen that changes what a future trip looks like — so it is a

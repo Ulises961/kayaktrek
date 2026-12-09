@@ -280,12 +280,12 @@ describe("GearScreen", () => {
       )
     })
 
-    it("names each item's type and changes it", async () => {
+    it("names the type beside a name that does not say it, and changes it", async () => {
       mockSetGearType.mockResolvedValue(undefined)
       const { findByLabelText, getByText } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
 
-      const paddleType = await findByLabelText(`Type of ${PADDLE.name}`)
-      expect(getByText(`Type: ${PADDLE_TYPE.name}`)).toBeTruthy()
+      const paddleType = await findByLabelText(`Change the type of ${PADDLE.name}`)
+      expect(paddleType).toHaveTextContent(PADDLE_TYPE.name)
 
       await fireEvent.press(paddleType)
       await fireEvent.press(getByText("No type"))
@@ -294,13 +294,28 @@ describe("GearScreen", () => {
       await waitFor(() => expect(mockGetItems).toHaveBeenCalledTimes(2))
     })
 
-    it("shows the server's refusal to change a type", async () => {
+    it("shows nothing about the type when the name already says it", async () => {
+      mockGetItems.mockResolvedValue([{ ...PADDLE, name: "Spare paddle" }])
+      const { findByText, queryByLabelText, queryByText } = await render(<GearScreen />, {
+        wrapper: WithCachedSurfaces,
+      })
+
+      await findByText("Spare paddle")
+      expect(queryByLabelText("Change the type of Spare paddle")).toBeNull()
+      expect(queryByText(PADDLE_TYPE.name)).toBeNull()
+    })
+
+    it("asks an untyped item to be typed, and shows the server's refusal", async () => {
       mockSetGearType.mockRejectedValue(new Error("Unknown gear type"))
+      // The tent alone, so "Paddle" on screen can only be the sheet's entry.
+      mockGetItems.mockResolvedValue([TENT])
       const { findByLabelText, getByText, findByText } = await render(<GearScreen />, {
         wrapper: WithCachedSurfaces,
       })
 
-      await fireEvent.press(await findByLabelText(`Type of ${TENT.name}`))
+      const setType = await findByLabelText(`Set the type of ${TENT.name}`)
+      expect(setType).toHaveTextContent("Set type")
+      await fireEvent.press(setType)
       await fireEvent.press(getByText(PADDLE_TYPE.name))
 
       expect(await findByText("Unknown gear type")).toBeTruthy()
@@ -310,7 +325,7 @@ describe("GearScreen", () => {
       mockUseIsOffline.mockReturnValue(true)
       const { findByLabelText } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
 
-      expect(await findByLabelText(`Type of ${PADDLE.name}`)).toBeDisabled()
+      expect(await findByLabelText(`Change the type of ${PADDLE.name}`)).toBeDisabled()
     })
   })
 

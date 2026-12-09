@@ -22,7 +22,9 @@ interface GearTypePickerProps {
   /** A group requirement's type: personal types are left out and a new type is shareable. */
   shareableOnly?: boolean
   disabled?: boolean
-  /** Names the control for a screen reader ("Gear type", "Type of Werner paddle"). */
+  /** Quiet text beside an item's name (the type's name, or "Set type") rather than a button. */
+  inline?: boolean
+  /** Names the control for a screen reader ("Gear type", "Change the type of Werner Camano"). */
   label: string
   testID?: string
 }
@@ -57,6 +59,7 @@ export function GearTypePicker({
   onChange,
   shareableOnly = false,
   disabled = false,
+  inline = false,
   label,
   testID,
 }: GearTypePickerProps) {
@@ -121,17 +124,34 @@ export function GearTypePicker({
 
   return (
     <>
-      <Button
-        variant="outline"
-        size="sm"
-        className="self-start"
-        disabled={disabled}
-        accessibilityLabel={label}
-        onPress={() => setOpen(true)}
-        testID={testID}
-      >
-        {chosen ? `Type: ${chosen.name}` : "Choose a type"}
-      </Button>
+      {inline ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityState={{ disabled }}
+          disabled={disabled}
+          onPress={() => setOpen(true)}
+          hitSlop={8}
+          className="self-start"
+          testID={testID}
+        >
+          <Text className="text-xs text-muted-foreground underline">
+            {chosen ? chosen.name : "Set type"}
+          </Text>
+        </Pressable>
+      ) : (
+        <Button
+          variant="outline"
+          size="sm"
+          className="self-start"
+          disabled={disabled}
+          accessibilityLabel={label}
+          onPress={() => setOpen(true)}
+          testID={testID}
+        >
+          {chosen ? `Type: ${chosen.name}` : "Choose a type"}
+        </Button>
+      )}
 
       <Modal visible={open} animationType="slide" onRequestClose={close}>
         <View
