@@ -5,7 +5,14 @@ import { useRouter } from "next/navigation"
 import { PackagePlusIcon, Trash2Icon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { Item } from "@/lib/dtos/item"
-import { setItemOwned, deleteItem, toggleDefaultPack } from "@/lib/inventory/actions"
+import type { GearType } from "@/lib/dtos/gear-type"
+import {
+  setItemOwned,
+  deleteItem,
+  toggleDefaultPack,
+  setItemGearType,
+} from "@/lib/inventory/actions"
+import { GearTypeSelect } from "@/components/inventory/gear-type-select"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { ListRow } from "@/components/common/list-row"
@@ -23,14 +30,31 @@ import {
 
 interface ItemRowProps {
   item: Item
+  gearTypes: GearType[]
 }
 
-export function ItemRow({ item }: ItemRowProps) {
+export function ItemRow({ item, gearTypes }: ItemRowProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
+  const [gearTypeId, setGearTypeId] = useState(item.gearType?.id ?? "")
 
   const owned = item.status === "owned"
+
+  // Shown at once; put back if the server refuses.
+  function handleGearTypeChange(next: string) {
+    const previous = gearTypeId
+    setGearTypeId(next)
+    setError(null)
+    startTransition(async () => {
+      const result = await setItemGearType(item.id!, next || null)
+      if (result.success) router.refresh()
+      else {
+        setGearTypeId(previous)
+        setError(result.error)
+      }
+    })
+  }
 
   // One control that both displays and sets owned state (M12 §F) — replaces the
   // old SUGGESTED/OWNED badge chip + separate "I own this" button pair.
@@ -132,6 +156,14 @@ export function ItemRow({ item }: ItemRowProps) {
           </AlertDialog>
         </div>
       </div>
+      <GearTypeSelect
+        aria-label={`Type of ${item.name}`}
+        gearTypes={gearTypes}
+        value={gearTypeId}
+        onChange={handleGearTypeChange}
+        disabled={isPending}
+        className="sm:max-w-[14rem] [&_select]:h-7 [&_select]:text-xs"
+      />
       {error && <p className="text-destructive text-xs">{error}</p>}
     </ListRow>
   )

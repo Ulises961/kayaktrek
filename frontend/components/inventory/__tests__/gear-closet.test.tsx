@@ -16,11 +16,23 @@ vi.mock("@/lib/inventory/actions", () => ({
   setItemOwned: vi.fn(),
   deleteItem: vi.fn(),
   toggleDefaultPack: vi.fn(),
+  setItemGearType: vi.fn(),
 }))
+
+vi.mock("@/lib/inventory/gear-type-actions", () => ({ createGearType: vi.fn() }))
 
 import { GearCloset } from "../gear-closet"
 import type { Item } from "@/lib/dtos/item"
 import type { ItemCategory } from "@/lib/dtos/item-category"
+import { GEAR_NATURE, type GearType } from "@/lib/dtos/gear-type"
+
+const PADDLE: GearType = {
+  id: "01952f1a-0000-7000-8000-0000000000f1",
+  slug: "paddle",
+  name: "Paddle",
+  nature: GEAR_NATURE.SHAREABLE,
+}
+const GEAR_TYPES = [PADDLE]
 
 const FIRST_AID: ItemCategory = {
   id: "01952f1a-0000-7000-8000-0000000000c1",
@@ -57,7 +69,7 @@ describe("GearCloset", () => {
   })
 
   it("groups items under uppercase category section labels", () => {
-    render(<GearCloset items={ITEMS} categories={CATEGORIES} />)
+    render(<GearCloset items={ITEMS} categories={CATEGORIES} gearTypes={GEAR_TYPES} />)
     expect(screen.getByText("Bilge pump")).toBeTruthy()
     expect(screen.getByText("Tent")).toBeTruthy()
     // One section header per non-empty category (distinct from the filter chips,
@@ -71,6 +83,7 @@ describe("GearCloset", () => {
       <GearCloset
         items={[{ id: "01952f1a-0000-7000-8000-000000000a09", name: "Mystery strap" }]}
         categories={CATEGORIES}
+        gearTypes={GEAR_TYPES}
       />,
     )
     expect(screen.getByText("Uncategorised")).toBeTruthy()
@@ -78,19 +91,19 @@ describe("GearCloset", () => {
   })
 
   it("shows the ownership state of each item via its switch", () => {
-    render(<GearCloset items={ITEMS} categories={CATEGORIES} />)
+    render(<GearCloset items={ITEMS} categories={CATEGORIES} gearTypes={GEAR_TYPES} />)
     const switches = screen.getAllByRole("switch")
     expect(switches.map((s) => s.getAttribute("aria-checked"))).toEqual(["true", "false"])
   })
 
   it("renders an empty state with a call to action when there are no items", () => {
-    render(<GearCloset items={[]} categories={CATEGORIES} />)
+    render(<GearCloset items={[]} categories={CATEGORIES} gearTypes={GEAR_TYPES} />)
     expect(screen.getByText(/no gear yet/i)).toBeTruthy()
   })
 
   it("filters the list by category", async () => {
     const user = userEvent.setup()
-    render(<GearCloset items={ITEMS} categories={CATEGORIES} />)
+    render(<GearCloset items={ITEMS} categories={CATEGORIES} gearTypes={GEAR_TYPES} />)
 
     await user.click(screen.getByRole("button", { name: "Camping" }))
 
@@ -100,12 +113,31 @@ describe("GearCloset", () => {
 
   it("creates a new item from the add-gear form", async () => {
     const user = userEvent.setup()
-    render(<GearCloset items={ITEMS} categories={CATEGORIES} />)
+    render(<GearCloset items={ITEMS} categories={CATEGORIES} gearTypes={GEAR_TYPES} />)
 
     await user.type(screen.getByPlaceholderText(/add gear/i), "Spare paddle")
     await user.click(screen.getByRole("button", { name: /^add$/i }))
 
     expect(mockCreateItem).toHaveBeenCalledWith(expect.objectContaining({ name: "Spare paddle" }))
+  })
+
+  it("adds gear with a type, leaving the category to the type", async () => {
+    const user = userEvent.setup()
+    render(<GearCloset items={ITEMS} categories={CATEGORIES} gearTypes={GEAR_TYPES} />)
+
+    await user.type(screen.getByPlaceholderText(/add gear/i), "Werner paddle")
+    await user.selectOptions(screen.getByRole("combobox", { name: "Gear type" }), "Paddle")
+    expect(screen.queryByRole("combobox", { name: "Category" })).toBeNull()
+    await user.click(screen.getByRole("button", { name: /^add$/i }))
+
+    expect(mockCreateItem).toHaveBeenCalledWith({
+      name: "Werner paddle",
+      categoryId: undefined,
+      gearTypeId: PADDLE.id,
+    })
+    expect((screen.getByRole("combobox", { name: "Gear type" }) as HTMLSelectElement).value).toBe(
+      "",
+    )
   })
 
   it("displays an error when adding gear fails", async () => {
@@ -114,7 +146,7 @@ describe("GearCloset", () => {
       success: false,
       error: "You already own this item",
     })
-    render(<GearCloset items={ITEMS} categories={CATEGORIES} />)
+    render(<GearCloset items={ITEMS} categories={CATEGORIES} gearTypes={GEAR_TYPES} />)
 
     await user.type(screen.getByPlaceholderText(/add gear/i), "Bilge pump")
     await user.click(screen.getByRole("button", { name: /^add$/i }))

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { bucketByCategory, packProgress, UNCATEGORISED_LABEL } from "../format"
+import { bucketByCategory, gearTypeNoun, packProgress, UNCATEGORISED_LABEL } from "../format"
 
 describe("bucketByCategory", () => {
   it("buckets entries by trimmed, case-folded category, displaying first-seen casing", () => {
@@ -79,5 +79,17 @@ describe("packProgress", () => {
 
   it("handles an empty kit", () => {
     expect(packProgress([])).toEqual({ packed: 0, total: 0 })
+  })
+})
+
+describe("gearTypeNoun", () => {
+  it("lower-cases a type's name to sit mid-sentence", () => {
+    expect(gearTypeNoun("Paddle")).toBe("paddle")
+    expect(gearTypeNoun("Chart + waterproof case")).toBe("chart + waterproof case")
+  })
+
+  it("keeps an acronym as written", () => {
+    expect(gearTypeNoun("VHF radio")).toBe("VHF radio")
+    expect(gearTypeNoun("PLB / EPIRB")).toBe("PLB / EPIRB")
   })
 })

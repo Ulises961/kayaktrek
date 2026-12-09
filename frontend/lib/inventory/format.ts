@@ -51,6 +51,13 @@ export function bucketByCategory<T>(
   return result
 }
 
+// A gear type's name as it reads mid-sentence ("the only paddle you own"): the first letter
+// lower-cased, unless the name opens with an acronym ("VHF radio").
+export function gearTypeNoun(name: string): string {
+  const opensWithAcronym = /^.[A-Z]/.test(name)
+  return opensWithAcronym ? name : name.charAt(0).toLowerCase() + name.slice(1)
+}
+
 // "N of M packed" for the private kit — a pure derivation from data the items
 // page already fetched (no backend endpoint involved).
 export function packProgress(entries: { checked?: boolean | null }[]): {

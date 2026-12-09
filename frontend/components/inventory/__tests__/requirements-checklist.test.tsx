@@ -27,9 +27,12 @@ vi.mock("@/lib/inventory/actions", () => ({
   unclaimRequirement: mockUnclaimRequirement,
 }))
 
+vi.mock("@/lib/inventory/gear-type-actions", () => ({ createGearType: vi.fn() }))
+
 import { RequirementsChecklist } from "../requirements-checklist"
 import type { TripRequirement } from "@/lib/dtos/inventory"
 import type { Item } from "@/lib/dtos/item"
+import { GEAR_NATURE, type GearType } from "@/lib/dtos/gear-type"
 
 const INVENTORY_ID = "01952f1a-0000-7000-8000-000000000c01"
 const TRIP_ID = "01952f1a-0000-7000-8000-000000000d01"
@@ -38,6 +41,31 @@ const REQ_OTHERS = "01952f1a-0000-7000-8000-000000000b02"
 const REQ_COVERED_BY_ME = "01952f1a-0000-7000-8000-000000000b03"
 const ITEM_ID = "01952f1a-0000-7000-8000-000000000a01"
 const LIFE_JACKET_ID = "01952f1a-0000-7000-8000-000000000a03"
+
+const REQ_SPARE = "01952f1a-0000-7000-8000-000000000b04"
+const WERNER_ID = "01952f1a-0000-7000-8000-000000000a04"
+const SPLIT_PADDLE_ID = "01952f1a-0000-7000-8000-000000000a05"
+const TOW_LINE_ITEM_ID = "01952f1a-0000-7000-8000-000000000a06"
+const PFD_ITEM_ID = "01952f1a-0000-7000-8000-000000000a07"
+
+const PADDLE: GearType = {
+  id: "01952f1a-0000-7000-8000-000000000f01",
+  slug: "paddle",
+  name: "Paddle",
+  nature: GEAR_NATURE.SHAREABLE,
+}
+const TOW_LINE: GearType = {
+  id: "01952f1a-0000-7000-8000-000000000f02",
+  slug: "tow_line",
+  name: "Tow line",
+  nature: GEAR_NATURE.SHAREABLE,
+}
+const PFD: GearType = {
+  id: "01952f1a-0000-7000-8000-000000000f03",
+  slug: "pfd",
+  name: "PFD (buoyancy aid)",
+  nature: GEAR_NATURE.PERSONAL,
+}
 
 const ME = "01952f1a-0000-7000-8000-000000000e01"
 const OTHER = "01952f1a-0000-7000-8000-000000000e02"
@@ -102,7 +130,9 @@ function renderChecklist(
       tripId={TRIP_ID}
       requirements={REQUIREMENTS}
       categories={[]}
+      gearTypes={[]}
       myItems={[OWNED_ITEM, OWNED_ITEM_2, SUGGESTED_ITEM]}
+      myKitItemIds={[]}
       canManage={true}
       currentUserId={ME}
       {...overrides}
@@ -178,25 +208,159 @@ describe("RequirementsChecklist", () => {
     expect(screen.getAllByRole("button", { name: /withdraw/i })).toHaveLength(1)
   })
 
-  it("offers a contribute picker when the user has not contributed yet", () => {
+  it("offers a way to cover each requirement the user does not cover yet", () => {
     renderChecklist()
-    // Uncovered-by-me requirements expose a picker; the one I already cover does not.
-    expect(screen.getByLabelText(/contribute to tow line/i)).toBeTruthy()
-    expect(screen.getByLabelText(/contribute to first aid kit/i)).toBeTruthy()
-    expect(screen.queryByLabelText(/contribute to bilge pump/i)).toBeNull()
+    // The bilge pump already covers a requirement, so the life jacket is the one thing left to
+    // offer, and a single candidate is a single button.
+    expect(screen.getByRole("button", { name: "Bring my Life jacket for Tow line" })).toBeTruthy()
+    expect(
+      screen.getByRole("button", { name: "Bring my Life jacket for First aid kit" }),
+    ).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /for Bilge pump$/ })).toBeNull()
   })
 
-  it("only offers owned items in the contribute picker", () => {
+  it("never offers an item the user does not own", () => {
     renderChecklist()
-    expect(screen.getAllByRole("option", { name: "Life jacket" }).length).toBeGreaterThan(0)
+    expect(screen.queryByRole("button", { name: /Spare paddle/ })).toBeNull()
     expect(screen.queryByRole("option", { name: "Spare paddle" })).toBeNull()
   })
 
-  it("contributes an owned item to a requirement", async () => {
+  it("covers a requirement with the one candidate in a click", async () => {
     const user = userEvent.setup()
     renderChecklist()
-    await user.selectOptions(screen.getByLabelText(/contribute to tow line/i), LIFE_JACKET_ID)
+    await user.click(screen.getByRole("button", { name: "Bring my Life jacket for Tow line" }))
     expect(mockContributeItem).toHaveBeenCalledWith(INVENTORY_ID, REQ_MINE, LIFE_JACKET_ID, TRIP_ID)
+    expect(mockRefresh).toHaveBeenCalled()
+  })
+
+  describe("with gear types", () => {
+    const werner: Item = { id: WERNER_ID, name: "Werner paddle", status: "owned", gearType: PADDLE }
+    const splitPaddle: Item = {
+      id: SPLIT_PADDLE_ID,
+      name: "Split paddle",
+      status: "owned",
+      gearType: PADDLE,
+    }
+    const towLine: Item = {
+      id: TOW_LINE_ITEM_ID,
+      name: "My tow line",
+      status: "owned",
+      gearType: TOW_LINE,
+    }
+    const pfd: Item = { id: PFD_ITEM_ID, name: "Old PFD", status: "owned", gearType: PFD }
+    const spare: TripRequirement = {
+      id: REQ_SPARE,
+      name: "Spare paddle (split)",
+      status: "needed",
+      proposedBy: OTHER_MEMBER,
+      gearType: PADDLE,
+      contributions: [],
+    }
+
+    it("offers only the user's items of the requirement's type", async () => {
+      const user = userEvent.setup()
+      renderChecklist({ requirements: [spare], myItems: [werner, splitPaddle, towLine, pfd] })
+      const picker = screen.getByRole("combobox", { name: "Contribute to Spare paddle (split)" })
+      expect(
+        within(picker)
+          .getAllByRole("option")
+          .map((option) => option.textContent),
+      ).toEqual(["Choose what to bring…", "Werner paddle", "Split paddle"])
+      // A second paddle goes straight through: the user still has one of their own.
+      await user.selectOptions(picker, SPLIT_PADDLE_ID)
+      expect(mockContributeItem).toHaveBeenCalledWith(
+        INVENTORY_ID,
+        REQ_SPARE,
+        SPLIT_PADDLE_ID,
+        TRIP_ID,
+      )
+    })
+
+    it("never offers personal gear, even for an untyped requirement", () => {
+      const custom: TripRequirement = { ...spare, name: "Something for the group", gearType: null }
+      renderChecklist({ requirements: [custom], myItems: [pfd, towLine] })
+      expect(
+        screen.getByRole("button", { name: "Bring my My tow line for Something for the group" }),
+      ).toBeTruthy()
+      expect(screen.queryByText("Old PFD")).toBeNull()
+    })
+
+    it("says the user has none of the type, and where to add one", () => {
+      renderChecklist({ requirements: [spare], myItems: [towLine] })
+      expect(screen.getByText("You have no paddle to bring.")).toBeTruthy()
+      expect(screen.getByRole("link", { name: "Add one to your gear" })).toHaveAttribute(
+        "href",
+        "/gear",
+      )
+    })
+
+    it("asks first before lending the user's only item of its type, and brings it on confirm", async () => {
+      const user = userEvent.setup()
+      renderChecklist({ requirements: [spare], myItems: [werner, towLine] })
+      await user.click(
+        screen.getByRole("button", { name: "Bring my Werner paddle for Spare paddle (split)" }),
+      )
+
+      const dialog = screen.getByRole("alertdialog")
+      expect(within(dialog).getByText("Lend your Werner paddle to the group?")).toBeTruthy()
+      expect(within(dialog).getByText("It is the only paddle you own.")).toBeTruthy()
+      expect(mockContributeItem).not.toHaveBeenCalled()
+
+      await user.click(within(dialog).getByRole("button", { name: "Bring it" }))
+      expect(mockContributeItem).toHaveBeenCalledWith(INVENTORY_ID, REQ_SPARE, WERNER_ID, TRIP_ID)
+    })
+
+    it("asks first before lending an item on the user's own kit, and leaves it on cancel", async () => {
+      const user = userEvent.setup()
+      renderChecklist({
+        requirements: [spare],
+        myItems: [werner, splitPaddle],
+        myKitItemIds: [WERNER_ID],
+      })
+      await user.selectOptions(
+        screen.getByRole("combobox", { name: "Contribute to Spare paddle (split)" }),
+        WERNER_ID,
+      )
+
+      const dialog = screen.getByRole("alertdialog")
+      expect(within(dialog).getByText("It is on your own kit for this trip.")).toBeTruthy()
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
+
+      expect(mockContributeItem).not.toHaveBeenCalled()
+      expect(screen.queryByRole("alertdialog")).toBeNull()
+      expect(
+        (
+          screen.getByRole("combobox", {
+            name: "Contribute to Spare paddle (split)",
+          }) as HTMLSelectElement
+        ).value,
+      ).toBe("")
+    })
+
+    it("adds a requirement with a shareable type, leaving the category to the type", async () => {
+      const user = userEvent.setup()
+      renderChecklist({
+        gearTypes: [PADDLE, TOW_LINE, PFD],
+        categories: [{ slug: "gear", name: "Gear" }],
+      })
+      const typePicker = screen.getByRole("combobox", { name: "Gear type" })
+      expect(within(typePicker).queryByRole("option", { name: PFD.name })).toBeNull()
+
+      await user.type(screen.getByPlaceholderText(/add a requirement/i), "Second spare")
+      await user.selectOptions(typePicker, PADDLE.name)
+      // The type carries its own category, so the category choice goes away.
+      expect(screen.queryByRole("combobox", { name: /^category$/i })).toBeNull()
+      await user.click(screen.getByRole("button", { name: /^add$/i }))
+
+      expect(mockAddRequirement).toHaveBeenCalledWith(
+        INVENTORY_ID,
+        { name: "Second spare", category: undefined, gearTypeId: PADDLE.id },
+        TRIP_ID,
+      )
+      expect((screen.getByRole("combobox", { name: "Gear type" }) as HTMLSelectElement).value).toBe(
+        "",
+      )
+    })
   })
 
   it("withdraws the current user's own contribution", async () => {
@@ -222,12 +386,11 @@ describe("RequirementsChecklist", () => {
     expect(mockRemoveRequirement).not.toHaveBeenCalled()
   })
 
-  it("excludes an item the user already contributed to another requirement from the picker", () => {
+  it("leaves out an item the user already contributed to another requirement", () => {
     // I've already contributed the bilge pump to REQ_COVERED_BY_ME — it should
-    // not also be offered as an option for the still-open Tow line requirement.
+    // not also be offered for the still-open Tow line requirement.
     renderChecklist()
-    const picker = screen.getByLabelText(/contribute to tow line/i)
-    expect(within(picker).queryByRole("option", { name: "Bilge pump" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Bring my Bilge pump for Tow line" })).toBeNull()
   })
 
   it("adds a requirement from the inline form", async () => {
@@ -322,7 +485,7 @@ describe("RequirementsChecklist", () => {
     })
     renderChecklist()
 
-    await user.selectOptions(screen.getByLabelText(/contribute to tow line/i), LIFE_JACKET_ID)
+    await user.click(screen.getByRole("button", { name: "Bring my Life jacket for Tow line" }))
 
     expect(screen.getByText("Item already contributed elsewhere")).toBeTruthy()
   })

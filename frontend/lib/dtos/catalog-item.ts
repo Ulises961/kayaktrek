@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { GearTypeSchema } from "./gear-type"
 import { ItemCategorySchema } from "./item-category"
 
 // CatalogItem = a curator's personal template for a trip's shared requirement
@@ -10,6 +11,8 @@ export const CatalogItemSchema = z.object({
   ownerId: z.uuidv7().nullish(),
   name: z.string(),
   category: ItemCategorySchema.nullish(),
+  // Copied onto the requirement each new trip seeds from this template (M44); always shareable.
+  gearType: GearTypeSchema.nullish(),
 })
 
 export type CatalogItem = z.infer<typeof CatalogItemSchema>

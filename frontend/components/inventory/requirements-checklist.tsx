@@ -1,12 +1,21 @@
 "use client"
 
 import { useState, useTransition } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { CircleAlertIcon, CircleCheckIcon, XIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
+import type { GearType } from "@/lib/dtos/gear-type"
 import type { TripRequirement } from "@/lib/dtos/inventory"
 import type { ItemCategory } from "@/lib/dtos/item-category"
 import type { Item } from "@/lib/dtos/item"
+import {
+  COVER_CAUTION,
+  coverCandidates,
+  coverCautions,
+  type CoverCaution,
+} from "@/lib/inventory/cover"
+import { GearTypeSelect } from "@/components/inventory/gear-type-select"
 import {
   addRequirement,
   removeRequirement,
@@ -21,7 +30,7 @@ import { NativeSelect } from "@/components/common/form-field"
 import { ListRow } from "@/components/common/list-row"
 import { SectionLabel } from "@/components/common/section-label"
 import { UserAvatar } from "@/components/common/user-avatar"
-import { bucketByCategory } from "@/lib/inventory/format"
+import { bucketByCategory, gearTypeNoun } from "@/lib/inventory/format"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -41,7 +50,11 @@ interface RequirementsChecklistProps {
   requirements: TripRequirement[]
   /** Resolves a requirement's stored category slug to the name its group is headed with. */
   categories: ItemCategory[]
+  /** What a new requirement can be (M44); personal types are left out of the choice. */
+  gearTypes: GearType[]
   myItems: Item[]
+  /** The items on the user's own kit for this trip: lending one to the group asks first. */
+  myKitItemIds: string[]
   /** Whether the current user is a trip member (may add requirements / contribute). */
   canManage: boolean
   /** The current user's id — drives proposer-gated remove and own-contribution withdraw. */
@@ -82,7 +95,9 @@ export function RequirementsChecklist({
   tripId,
   requirements,
   categories,
+  gearTypes,
   myItems,
+  myKitItemIds,
   canManage,
   currentUserId,
 }: RequirementsChecklistProps) {
@@ -90,36 +105,28 @@ export function RequirementsChecklist({
   const [isPending, startTransition] = useTransition()
   const [name, setName] = useState("")
   const [category, setCategory] = useState("")
+  const [gearTypeId, setGearTypeId] = useState("")
   const [error, setError] = useState<string | null>(null)
-
-  const ownedItems = myItems.filter((i) => i.status === "owned")
-
-  // Items I've already contributed to some other requirement in this trip drop
-  // out of the picker — one physical item can't cover two requirements at
-  // once, and the list must recompute as contributions change (§4 fix).
-  const contributedItemIds = new Set(
-    requirements.flatMap((r) =>
-      (r.contributions ?? [])
-        .filter((c) => c.member?.user?.id === currentUserId)
-        .map((c) => c.item?.id)
-        .filter((id): id is string => !!id),
-    ),
-  )
-  const availableItems = ownedItems.filter((i) => !i.id || !contributedItemIds.has(i.id))
 
   function handleAdd() {
     const trimmed = name.trim()
     if (!trimmed) return
     setError(null)
     startTransition(async () => {
+      // A type carries its own category, which the server takes from it.
       const result = await addRequirement(
         inventoryId,
-        { name: trimmed, category: category || undefined },
+        {
+          name: trimmed,
+          category: gearTypeId ? undefined : category || undefined,
+          gearTypeId: gearTypeId || undefined,
+        },
         tripId,
       )
       if (result.success) {
         setName("")
         setCategory("")
+        setGearTypeId("")
         router.refresh()
       } else {
         setError(result.error)
@@ -149,7 +156,9 @@ export function RequirementsChecklist({
                     inventoryId={inventoryId}
                     tripId={tripId}
                     requirement={req}
-                    ownedItems={availableItems}
+                    candidates={coverCandidates(req, myItems, requirements, currentUserId)}
+                    myItems={myItems}
+                    myKitItemIds={myKitItemIds}
                     canManage={canManage}
                     currentUserId={currentUserId}
                   />
@@ -175,20 +184,31 @@ export function RequirementsChecklist({
             disabled={isPending}
             className="sm:max-w-xs"
           />
-          <NativeSelect
-            aria-label="Category"
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
+          <GearTypeSelect
+            aria-label="Gear type"
+            gearTypes={gearTypes}
+            value={gearTypeId}
+            onChange={setGearTypeId}
+            shareableOnly
             disabled={isPending}
-            className="sm:max-w-[10rem]"
-          >
-            <option value="">No category</option>
-            {categories.map((option) => (
-              <option key={option.slug} value={option.slug}>
-                {option.name}
-              </option>
-            ))}
-          </NativeSelect>
+            className="sm:max-w-[12rem]"
+          />
+          {!gearTypeId && (
+            <NativeSelect
+              aria-label="Category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              disabled={isPending}
+              className="sm:max-w-[10rem]"
+            >
+              <option value="">No category</option>
+              {categories.map((option) => (
+                <option key={option.slug} value={option.slug}>
+                  {option.name}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
           <Button
             type="submit"
             size="sm"
@@ -208,7 +228,10 @@ interface RequirementRowProps {
   inventoryId: string
   tripId: string
   requirement: TripRequirement
-  ownedItems: Item[]
+  /** The user's items that can cover this requirement (`coverCandidates`). */
+  candidates: Item[]
+  myItems: Item[]
+  myKitItemIds: string[]
   canManage: boolean
   currentUserId?: string
 }
@@ -217,13 +240,19 @@ function RequirementRow({
   inventoryId,
   tripId,
   requirement: req,
-  ownedItems,
+  candidates,
+  myItems,
+  myKitItemIds,
   canManage,
   currentUserId,
 }: RequirementRowProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
+  // An item waiting on the user's answer before it is lent to the group, and why it asks.
+  const [pendingCover, setPendingCover] = useState<{ item: Item; cautions: CoverCaution[] } | null>(
+    null,
+  )
 
   const contributions = req.contributions ?? []
   const myContribution = currentUserId
@@ -240,9 +269,15 @@ function RequirementRow({
     })
   }
 
-  function handleContribute(itemId: string) {
-    if (!itemId) return
-    run(() => contributeItem(inventoryId, req.id!, itemId, tripId))
+  function contribute(item: Item) {
+    run(() => contributeItem(inventoryId, req.id!, item.id!, tripId))
+  }
+
+  function handleChoose(item: Item | undefined) {
+    if (!item) return
+    const cautions = coverCautions(item, myItems, new Set(myKitItemIds))
+    if (cautions.length > 0) setPendingCover({ item, cautions })
+    else contribute(item)
   }
 
   function handleWithdraw() {
@@ -345,29 +380,106 @@ function RequirementRow({
         </div>
       )}
 
-      {canManage &&
-        !myContribution &&
-        (ownedItems.length > 0 ? (
-          <select
-            aria-label={`Contribute to ${req.name}`}
-            value=""
-            disabled={isPending}
-            onChange={(e) => handleContribute(e.target.value)}
-            className="border-input bg-background h-9 self-start rounded-md border px-3 text-sm"
-          >
-            <option value="">Contribute your gear…</option>
-            {ownedItems.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <p className="text-muted-foreground text-xs">
-            You have no owned gear to contribute — confirm some in your gear closet first.
-          </p>
-        ))}
+      {canManage && !myContribution && (
+        <CoverControl
+          requirement={req}
+          candidates={candidates}
+          disabled={isPending}
+          onChoose={handleChoose}
+        />
+      )}
       {error && <p className="text-destructive text-xs">{error}</p>}
+
+      <AlertDialog
+        open={pendingCover !== null}
+        onOpenChange={(open) => !open && setPendingCover(null)}
+      >
+        {pendingCover && (
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Lend your {pendingCover.item.name} to the group?</AlertDialogTitle>
+              <AlertDialogDescription asChild>
+                <div className="flex flex-col gap-1">
+                  {pendingCover.cautions.map((caution) => (
+                    <p key={caution}>{cautionText(caution, pendingCover.item)}</p>
+                  ))}
+                </div>
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                className={ctaButtonClass}
+                onClick={() => {
+                  contribute(pendingCover.item)
+                  setPendingCover(null)
+                }}
+              >
+                Bring it
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        )}
+      </AlertDialog>
     </ListRow>
+  )
+}
+
+function cautionText(caution: CoverCaution, item: Item): string {
+  if (caution === COVER_CAUTION.ON_MY_KIT) return "It is on your own kit for this trip."
+  return `It is the only ${gearTypeNoun(item.gearType?.name ?? "item")} you own.`
+}
+
+interface CoverControlProps {
+  requirement: TripRequirement
+  candidates: Item[]
+  disabled: boolean
+  onChoose: (item: Item | undefined) => void
+}
+
+// One candidate is one button; several are a short list; none says what is missing.
+function CoverControl({ requirement, candidates, disabled, onChoose }: CoverControlProps) {
+  if (candidates.length === 1) {
+    const [item] = candidates
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={disabled}
+        onClick={() => onChoose(item)}
+        aria-label={`Bring my ${item.name} for ${requirement.name}`}
+        className="self-start"
+      >
+        Bring my {item.name}
+      </Button>
+    )
+  }
+  if (candidates.length > 1) {
+    return (
+      <NativeSelect
+        aria-label={`Contribute to ${requirement.name}`}
+        value=""
+        disabled={disabled}
+        onChange={(event) => onChoose(candidates.find((item) => item.id === event.target.value))}
+        className="w-auto self-start"
+      >
+        <option value="">Choose what to bring…</option>
+        {candidates.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.name}
+          </option>
+        ))}
+      </NativeSelect>
+    )
+  }
+  return (
+    <p className="text-muted-foreground text-xs">
+      {requirement.gearType
+        ? `You have no ${gearTypeNoun(requirement.gearType.name)} to bring.`
+        : "You have no owned gear to bring."}{" "}
+      <Link href="/gear" className="underline underline-offset-2">
+        Add one to your gear
+      </Link>
+    </p>
   )
 }
