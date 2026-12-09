@@ -3,10 +3,14 @@ import { render, screen } from "@testing-library/react"
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
 vi.mock("@/lib/connections/actions", () => ({ listConnections: vi.fn().mockResolvedValue([]) }))
-vi.mock("@/lib/trips/actions", () => ({ nominateSuccessor: vi.fn(), clearNomination: vi.fn() }))
+vi.mock("@/lib/trips/actions", () => ({
+  nominateSuccessor: vi.fn(),
+  clearNomination: vi.fn(),
+  removeMember: vi.fn(),
+}))
 
 import { CrewTab } from "../crew-tab"
-import type { Trip } from "@/lib/dtos/trip"
+import { TRIP_STATE, type Trip } from "@/lib/dtos/trip"
 import { MEMBER_ROLE, type TripMember } from "@/lib/dtos/trip-member"
 
 const LEADER_ID = "01952f1a-0000-7000-8000-000000000001"
@@ -60,6 +64,31 @@ describe("CrewTab", () => {
     expect(screen.queryByText("Successor")).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /nominate a successor/i })).not.toBeInTheDocument()
   })
+
+  it("lets the leader remove crew while the trip is planned, never the leader", () => {
+    const planned = trip({
+      state: TRIP_STATE.BUILDING,
+      travellers: [member("ada", MEMBER_ROLE.LEADER), member("bob", MEMBER_ROLE.CREW)],
+    })
+    render(<CrewTab tripId="trip-1" trip={planned} isLeader leaderId="ada" />)
+    expect(screen.getByRole("button", { name: "Remove bob" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Remove ada" })).not.toBeInTheDocument()
+  })
+
+  // Removing someone from a trip under way would take them off the float plan the shore
+  // contact is reading; the phone records a departure instead, which keeps them on it.
+  it.each([TRIP_STATE.HAPPENING, TRIP_STATE.PAST])(
+    "offers no Remove once the trip is %s",
+    (state) => {
+      const started = trip({
+        state,
+        travellers: [member("ada", MEMBER_ROLE.LEADER), member("bob", MEMBER_ROLE.CREW)],
+      })
+      render(<CrewTab tripId="trip-1" trip={started} isLeader leaderId="ada" />)
+      expect(screen.getByText("bob")).toBeInTheDocument()
+      expect(screen.queryByRole("button", { name: /remove/i })).not.toBeInTheDocument()
+    },
+  )
 
   it("does not show any invite affordance for non-leaders", () => {
     render(<CrewTab tripId="trip-1" trip={trip()} isLeader={false} />)
