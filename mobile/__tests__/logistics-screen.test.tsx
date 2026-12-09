@@ -403,7 +403,7 @@ describe("LogisticsScreen — editing a document", () => {
     expect(root?.queryAll((node) => node.props.keyboardShouldPersistTaps === "handled").length).toBeGreaterThan(0)
   })
 
-  it("turns the card into its form with one pencil, and Save and Cancel in its place", async () => {
+  it("turns the card into its form with one pencil, and Save and Cancel at the form's foot", async () => {
     const { findByLabelText, findByDisplayValue, findByTestId, queryByLabelText } = await renderWith([PERMIT])
 
     await fireEvent.press(await findByLabelText("Edit Park permit"))

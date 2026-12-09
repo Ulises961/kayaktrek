@@ -38,31 +38,42 @@ export function readableFailure(error: unknown, fallback: string): string {
 
 /**
  * The one shape of a card whose content can be changed (M43). It is read-only until someone who
- * may edit presses its single pencil; it then turns into its form in place, with Save and Cancel
- * where the pencil was, and Delete, if the content can be deleted, at the foot of the form. The
+ * may edit presses its single pencil; it then turns into its form in place, and the pencil gives
+ * way to one row at the foot of the form: Delete on the left, if the content can be deleted, and
+ * Cancel and Save on the right. The title's corner holds the pencil alone, so a badge on the line
+ * under the title never competes with the form's controls for room. The
  * card owns that frame, the saving state, the error line and the delete question; a tab supplies
  * the fields (`form`), what saving them means (`useEditableSave`) and what deleting means.
  *
  * `canEdit` is who may edit, and when; `editBlockedNote` is why the pencil is withheld from
  * someone who may (no connection), shown instead of it. A link to another screen is not an edit
  * and does not belong on this card.
+ *
+ * A card with no `form` has nothing to save, only something to delete: its edit mode offers
+ * Delete and Done. `saveLabel`, `deleteLabel` and `deleteConfirmation.confirm` name what the
+ * buttons do when Save and Delete would be too vague ("Record departure", "Remove from trip").
  */
 export function EditableCard({
   testID,
   title,
+  leading,
   accessory,
   editLabel,
   canEdit,
   editBlockedNote,
   children,
   form,
+  saveLabel = "Save",
   onDelete,
+  deleteLabel = "Delete",
   deleteConfirmation,
 }: {
-  /** Prefix of the controls' test ids: `-edit`, `-save`, `-cancel`, `-delete` and `-error`. */
+  /** Prefix of the controls' test ids: `-edit`, `-save`, `-cancel`, `-delete`, `-actions` and `-error`. */
   testID: string
   title: string
-  /** Shown on its own line under the title, so it never shares the corner with the controls: a badge, for example. */
+  /** Shown before the title: an avatar, for example. */
+  leading?: ReactNode
+  /** Shown on its own line under the title, clear of the pencil: a badge, for example. */
   accessory?: ReactNode
   /** The pencil's accessibility label: what it edits. */
   editLabel: string
@@ -70,10 +81,13 @@ export function EditableCard({
   editBlockedNote?: string
   /** What the card shows while it is read. */
   children: ReactNode
-  /** The fields, shown while it is edited. They call `useEditableSave`. */
-  form: ReactNode
+  /** The fields, shown while it is edited. They call `useEditableSave`. None: nothing to save. */
+  form?: ReactNode
+  saveLabel?: string
   onDelete?: () => Promise<void>
-  deleteConfirmation?: { title: string; message: string }
+  deleteLabel?: string
+  /** The question asked before deleting; `confirm` is its destructive answer ("Delete" by default). */
+  deleteConfirmation?: { title: string; message: string; confirm?: string }
 }) {
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -112,7 +126,11 @@ export function EditableCard({
     if (!onDelete || !deleteConfirmation) return
     Alert.alert(deleteConfirmation.title, deleteConfirmation.message, [
       { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => void run(onDelete, "Couldn't delete it.") },
+      {
+        text: deleteConfirmation.confirm ?? "Delete",
+        style: "destructive",
+        onPress: () => void run(onDelete, "Couldn't delete it."),
+      },
     ])
   }
 
@@ -120,36 +138,20 @@ export function EditableCard({
     <Card>
       <Stack className="gap-1.5 pb-3">
         <Row className="items-center justify-between gap-2">
+          {leading}
           <CardTitle className="flex-1" numberOfLines={1}>
             {title}
           </CardTitle>
           <Row className="items-center gap-2" testID={`${testID}-corner`}>
-            {editing ? (
-              <>
-                <Button variant="outline" size="sm" disabled={busy} onPress={cancel} testID={`${testID}-cancel`}>
-                  Cancel
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={busy}
-                  onPress={() => void run(saveRegisteredForm, "Couldn't save the changes.")}
-                  testID={`${testID}-save`}
-                >
-                  {busy ? "Saving…" : "Save"}
-                </Button>
-              </>
-            ) : (
-              canEdit &&
-              !editBlockedNote && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onPress={() => setEditing(true)}
-                  accessibilityLabel={editLabel}
-                  icon={<PencilIcon size={16} color={palette.ocean700} />}
-                  testID={`${testID}-edit`}
-                />
-              )
+            {!editing && canEdit && !editBlockedNote && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onPress={() => setEditing(true)}
+                accessibilityLabel={editLabel}
+                icon={<PencilIcon size={16} color={palette.ocean700} />}
+                testID={`${testID}-edit`}
+              />
             )}
           </Row>
         </Row>
@@ -158,26 +160,42 @@ export function EditableCard({
       <CardContent>
         {editing ? (
           <Stack className="gap-4">
-            <RegisterSave.Provider value={registerSave}>{form}</RegisterSave.Provider>
+            {form && <RegisterSave.Provider value={registerSave}>{form}</RegisterSave.Provider>}
             {error && (
               <Text className="text-sm text-destructive" testID={`${testID}-error`}>
                 {error}
               </Text>
             )}
-            {onDelete && deleteConfirmation && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="self-start"
-                disabled={busy}
-                onPress={askToDelete}
-                icon={<TrashIcon size={14} color={lightTokens.destructive} />}
-                textClassName="text-destructive"
-                testID={`${testID}-delete`}
-              >
-                Delete
-              </Button>
-            )}
+            <Row className="flex-wrap items-center gap-2" testID={`${testID}-actions`}>
+              {onDelete && deleteConfirmation && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onPress={askToDelete}
+                  icon={<TrashIcon size={14} color={lightTokens.destructive} />}
+                  textClassName="text-destructive"
+                  testID={`${testID}-delete`}
+                >
+                  {deleteLabel}
+                </Button>
+              )}
+              <Row className="ml-auto items-center gap-2">
+                <Button variant="outline" size="sm" disabled={busy} onPress={cancel} testID={`${testID}-cancel`}>
+                  {form ? "Cancel" : "Done"}
+                </Button>
+                {form && (
+                  <Button
+                    size="sm"
+                    disabled={busy}
+                    onPress={() => void run(saveRegisteredForm, "Couldn't save the changes.")}
+                    testID={`${testID}-save`}
+                  >
+                    {busy ? "Saving…" : saveLabel}
+                  </Button>
+                )}
+              </Row>
+            </Row>
           </Stack>
         ) : (
           <>

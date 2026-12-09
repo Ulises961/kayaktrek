@@ -90,14 +90,15 @@ describe("EditableCard — reading", () => {
 })
 
 describe("EditableCard — editing", () => {
-  it("turns into its form in place, and Save and Cancel take the pencil's place", async () => {
+  it("turns into its form in place, with Save and Cancel at its foot and the pencil gone", async () => {
     const { getByTestId, queryByTestId, queryByText } = await renderCard()
 
     await fireEvent.press(getByTestId("spot-edit"))
 
     expect(getByTestId("name-field").props.value).toBe("Cap de Creus")
-    expect(getByTestId("spot-save")).toBeTruthy()
-    expect(getByTestId("spot-cancel")).toBeTruthy()
+    const actions = within(getByTestId("spot-actions"))
+    expect(actions.getByTestId("spot-save")).toBeTruthy()
+    expect(actions.getByTestId("spot-cancel")).toBeTruthy()
     expect(queryByTestId("spot-edit")).toBeNull()
     expect(queryByText("Cap de Creus, seen")).toBeNull()
   })
@@ -208,22 +209,23 @@ describe("EditableCard — accessory", () => {
     await fireEvent.press(getByTestId("spot-edit"))
 
     expect(getByText("Permit")).toBeTruthy()
-    // The corner holds the controls alone, so a badge never competes with them for room.
+    // Save and Cancel sit at the foot of the form, so the title's corner holds nothing the badge
+    // could compete with for room.
     const corner = within(getByTestId("spot-corner"))
-    expect(corner.getByTestId("spot-save")).toBeTruthy()
-    expect(corner.getByTestId("spot-cancel")).toBeTruthy()
+    expect(corner.queryByTestId("spot-save")).toBeNull()
+    expect(corner.queryByTestId("spot-cancel")).toBeNull()
     expect(corner.queryByText("Permit")).toBeNull()
   })
 })
 
 describe("EditableCard — deleting", () => {
-  it("keeps Delete inside the form, never on the card that is being read", async () => {
+  it("keeps Delete inside the form, in the row with Save and Cancel, never on the card being read", async () => {
     const { getByTestId, queryByTestId } = await renderCard({ onDelete: jest.fn().mockResolvedValue(undefined) })
 
     expect(queryByTestId("spot-delete")).toBeNull()
     await fireEvent.press(getByTestId("spot-edit"))
 
-    expect(getByTestId("spot-delete")).toBeTruthy()
+    expect(within(getByTestId("spot-actions")).getByTestId("spot-delete")).toBeTruthy()
   })
 
   it("offers no Delete when the usage has nothing to delete", async () => {
@@ -278,6 +280,91 @@ describe("EditableCard — deleting", () => {
 
     expect((await findByTestId("spot-error")).props.children).toBe("This document can no longer be changed.")
     expect(getByTestId("spot-save")).toBeTruthy()
+  })
+})
+
+describe("EditableCard — naming what Save and Delete do", () => {
+  it("says what saving and deleting mean when Save and Delete would be too vague", async () => {
+    const { getByTestId, getByText } = await render(
+      <EditableCard
+        testID="spot"
+        title="Spot"
+        editLabel="Edit spot"
+        canEdit
+        saveLabel="Record departure"
+        deleteLabel="Remove from trip"
+        form={<NameForm onSave={jest.fn().mockResolvedValue(undefined)} />}
+        onDelete={jest.fn()}
+        deleteConfirmation={{ title: "Remove?", message: "Gone." }}
+      >
+        <Text>Read</Text>
+      </EditableCard>,
+    )
+    await fireEvent.press(getByTestId("spot-edit"))
+
+    expect(within(getByTestId("spot-save")).getByText("Record departure")).toBeTruthy()
+    expect(within(getByTestId("spot-delete")).getByText("Remove from trip")).toBeTruthy()
+    expect(getByText("Cancel")).toBeTruthy()
+  })
+})
+
+// A card whose only change is its Delete: there is nothing to save, so no Save is offered.
+describe("EditableCard — nothing to save", () => {
+  async function renderDeleteOnly(onDelete = jest.fn().mockResolvedValue(undefined)) {
+    const tree = await render(
+      <EditableCard
+        testID="spot"
+        title="Spot"
+        editLabel="Edit spot"
+        canEdit
+        onDelete={onDelete}
+        deleteConfirmation={{ title: "Delete spot?", message: "It goes for everyone." }}
+      >
+        <Text>Cap de Creus, seen</Text>
+      </EditableCard>,
+    )
+    return { ...tree, onDelete }
+  }
+
+  it("offers Delete and a way out, but no Save", async () => {
+    const { getByTestId, queryByTestId } = await renderDeleteOnly()
+    await fireEvent.press(getByTestId("spot-edit"))
+
+    const actions = within(getByTestId("spot-actions"))
+    expect(actions.getByTestId("spot-delete")).toBeTruthy()
+    expect(actions.getByText("Done")).toBeTruthy()
+    expect(queryByTestId("spot-save")).toBeNull()
+  })
+
+  it("goes back to reading on Done, having changed nothing", async () => {
+    const { getByTestId, getByText, onDelete } = await renderDeleteOnly()
+    await fireEvent.press(getByTestId("spot-edit"))
+
+    await fireEvent.press(getByTestId("spot-cancel"))
+
+    expect(getByText("Cap de Creus, seen")).toBeTruthy()
+    expect(onDelete).not.toHaveBeenCalled()
+  })
+})
+
+describe("EditableCard — leading", () => {
+  it("shows what leads the title, an avatar for example, while read and while edited", async () => {
+    const { getByTestId, getByText } = await render(
+      <EditableCard
+        testID="spot"
+        title="Spot"
+        leading={<Text>avatar</Text>}
+        editLabel="Edit spot"
+        canEdit
+        form={<NameForm onSave={jest.fn()} />}
+      >
+        <Text>Read</Text>
+      </EditableCard>,
+    )
+
+    expect(getByText("avatar")).toBeTruthy()
+    await fireEvent.press(getByTestId("spot-edit"))
+    expect(getByText("avatar")).toBeTruthy()
   })
 })
 
