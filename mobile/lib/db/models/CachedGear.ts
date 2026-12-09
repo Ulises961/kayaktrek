@@ -8,4 +8,7 @@ export class CachedGear extends Model {
   @field("status") status!: string | null
   @field("category_name") categoryName!: string | null
   @field("default_pack") defaultPack!: boolean | null
+  @field("gear_type_slug") gearTypeSlug!: string | null
+  @field("gear_type_name") gearTypeName!: string | null
+  @field("gear_type_nature") gearTypeNature!: string | null
 }

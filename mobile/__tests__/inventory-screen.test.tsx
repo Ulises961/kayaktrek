@@ -8,6 +8,7 @@ import { getSession } from "../lib/auth/session"
 import {
   addRequirement,
   contributeItem,
+  getGearTypes,
   getItemCategories,
   getMyItems,
   removeRequirement,
@@ -48,6 +49,8 @@ jest.mock("../lib/trips/actions", () => ({
 }))
 jest.mock("../lib/inventory/actions", () => ({
   getItemCategories: jest.fn(),
+  getGearTypes: jest.fn(),
+  createGearType: jest.fn(),
   getMyItems: jest.fn(),
   addRequirement: jest.fn(),
   removeRequirement: jest.fn(),
@@ -99,6 +102,7 @@ jest.mock("../lib/db/cache-freshness", () => ({
 const mockGetTrip = getTrip as jest.Mock
 const mockGetMyItems = getMyItems as jest.Mock
 const mockGetItemCategories = getItemCategories as jest.Mock
+const mockGetGearTypes = getGearTypes as jest.Mock
 const mockAddRequirement = addRequirement as jest.Mock
 const mockRemoveRequirement = removeRequirement as jest.Mock
 const mockContributeItem = contributeItem as jest.Mock
@@ -117,6 +121,10 @@ const mockQueuePackingToggle = queuePackingToggle as jest.Mock
 const mockQueuePackingAdd = queuePackingAdd as jest.Mock
 const mockQueuePackingRemove = queuePackingRemove as jest.Mock
 const mockQueueContribution = queueContribution as jest.Mock
+
+const PADDLE = { id: "type-paddle", slug: "paddle", name: "Paddle", nature: "shareable" }
+const TOW_LINE = { id: "type-tow", slug: "tow_line", name: "Tow line", nature: "shareable" }
+const PFD = { id: "type-pfd", slug: "pfd", name: "PFD (buoyancy aid)", nature: "personal" }
 
 const ME = { userId: "me-id", email: "me@example.com" }
 const MY_ITEM = { id: "item-1", name: "Spare paddle", status: "owned" }
@@ -164,6 +172,8 @@ beforeEach(() => {
   mockGetSession.mockResolvedValue(ME)
   mockGetMyItems.mockResolvedValue([MY_ITEM])
   mockGetItemCategories.mockReset().mockResolvedValue([])
+  mockGetGearTypes.mockReset().mockResolvedValue([])
+  ;(Alert.alert as jest.Mock).mockClear()
   mockGetPackingItems.mockResolvedValue([])
   mockLoadRequirementsCache.mockReset().mockResolvedValue([])
   mockLoadGearCache.mockReset().mockResolvedValue([])
@@ -191,15 +201,17 @@ describe("InventoryScreen — device drops offline after a live load", () => {
       id: "trip-1",
       inventory: { id: "inv-1", requirements: [NEEDED_REQUIREMENT, COVERED_BY_ME] },
     })
+    // The spare paddle already covers req-2, so the first aid kit is the one on offer.
+    mockGetMyItems.mockResolvedValue([MY_ITEM, { id: "item-2", name: "First aid kit", status: "owned" }])
 
     const { findByText, getByText, getByPlaceholderText } = await render(<InventoryScreen />, { wrapper: WithCachedSurfaces })
-    await findByText("First aid kit")
+    await findByText("Bring my First aid kit")
 
     expect(getByText("Add")).toBeDisabled()
     expect(getByPlaceholderText("Add a requirement").props.editable).toBe(false)
     expect(getByText("Remove")).toBeDisabled()
     expect(getByText("Withdraw")).toBeDisabled()
-    expect(getByText("Cover")).not.toBeDisabled()
+    expect(getByText("Bring my First aid kit")).not.toBeDisabled()
   })
 
   it("queues covering a slot with an item, and shows it as not sent", async () => {
@@ -210,8 +222,7 @@ describe("InventoryScreen — device drops offline after a live load", () => {
     const { findByText, getByText } = await render(<InventoryScreen />, { wrapper: WithCachedSurfaces })
     await findByText("First aid kit")
 
-    await fireEvent.press(getByText("Cover"))
-    await fireEvent.press(getByText("Spare paddle"))
+    await fireEvent.press(getByText("Bring my Spare paddle"))
 
     expect(mockQueueContribution).toHaveBeenCalledWith("trip-1", "req-1", "item-1")
     expect(mockContributeItem).not.toHaveBeenCalled()
@@ -320,7 +331,7 @@ describe("InventoryScreen — group requirements", () => {
     })
   })
 
-  it("covering a requirement lists owned items and contributes the tapped one", async () => {
+  it("covers a requirement with the one item that can fill it in a tap", async () => {
     mockGetTrip.mockResolvedValue({
       id: "trip-1",
       inventory: { id: "inv-1", requirements: [NEEDED_REQUIREMENT] },
@@ -330,13 +341,153 @@ describe("InventoryScreen — group requirements", () => {
     const { findByText, getByText } = await render(<InventoryScreen />, { wrapper: WithCachedSurfaces })
     await findByText("First aid kit")
 
-    await fireEvent.press(getByText("Cover"))
-    expect(await findByText("Spare paddle")).toBeTruthy()
-
-    await fireEvent.press(getByText("Spare paddle"))
+    await fireEvent.press(getByText("Bring my Spare paddle"))
 
     await waitFor(() => {
       expect(mockContributeItem).toHaveBeenCalledWith("inv-1", "req-1", "item-1")
+    })
+    expect(await findByText("Covered")).toBeTruthy()
+  })
+
+  describe("gear types", () => {
+    const werner = { id: "item-w", name: "Werner paddle", status: "owned", gearType: PADDLE }
+    const splitPaddle = { id: "item-s", name: "Split paddle", status: "owned", gearType: PADDLE }
+    const suggestedPaddle = { id: "item-c", name: "Carbon paddle", status: "suggested", gearType: PADDLE }
+    const towLine = { id: "item-t", name: "My tow line", status: "owned", gearType: TOW_LINE }
+    const pfd = { id: "item-p", name: "Old PFD", status: "owned", gearType: PFD }
+    const SPARE = {
+      id: "req-spare",
+      name: "Spare paddle (split)",
+      status: "needed",
+      gearType: PADDLE,
+      proposedBy: { id: "member-other", user: { id: "other-id", username: "ada" } },
+      contributions: [],
+    }
+
+    beforeEach(() => {
+      mockGetTrip.mockResolvedValue({ id: "trip-1", inventory: { id: "inv-1", requirements: [SPARE] } })
+      mockContributeItem.mockResolvedValue({ ...SPARE, status: "covered" })
+    })
+
+    it("lists only the owned items of the requirement's type", async () => {
+      mockGetMyItems.mockResolvedValue([werner, splitPaddle, suggestedPaddle, towLine, pfd])
+      const { findByText, getByText, queryByText } = await render(<InventoryScreen />, {
+        wrapper: WithCachedSurfaces,
+      })
+      await findByText("Spare paddle (split)")
+
+      await fireEvent.press(getByText("Cover"))
+
+      expect(getByText("Werner paddle")).toBeTruthy()
+      expect(getByText("Split paddle")).toBeTruthy()
+      expect(queryByText("Carbon paddle")).toBeNull()
+      expect(queryByText("My tow line")).toBeNull()
+      expect(queryByText("Old PFD")).toBeNull()
+
+      // A second paddle goes straight through: the paddler still has one of their own.
+      await fireEvent.press(getByText("Split paddle"))
+      await waitFor(() => expect(mockContributeItem).toHaveBeenCalledWith("inv-1", "req-spare", "item-s"))
+      expect(Alert.alert).not.toHaveBeenCalledWith("Lend your Split paddle to the group?", expect.anything(), expect.anything())
+    })
+
+    it("says the paddler has none of the type, and where to add one", async () => {
+      mockGetMyItems.mockResolvedValue([towLine, pfd])
+      const { findByText, getByText, queryByText } = await render(<InventoryScreen />, {
+        wrapper: WithCachedSurfaces,
+      })
+
+      expect(await findByText("You have no paddle to bring.")).toBeTruthy()
+      expect(getByText("Add one in Gear")).toBeTruthy()
+      expect(queryByText("Cover")).toBeNull()
+    })
+
+    it("asks first before lending the paddler's only item of its type", async () => {
+      mockGetMyItems.mockResolvedValue([werner, towLine])
+      const { findByText, getByText } = await render(<InventoryScreen />, { wrapper: WithCachedSurfaces })
+      await findByText("Spare paddle (split)")
+
+      await fireEvent.press(getByText("Bring my Werner paddle"))
+
+      expect(Alert.alert).toHaveBeenCalledWith(
+        "Lend your Werner paddle to the group?",
+        "It is the only paddle you own.",
+        expect.any(Array),
+      )
+      // The Alert spy answers yes, which brings it.
+      await waitFor(() => expect(mockContributeItem).toHaveBeenCalledWith("inv-1", "req-spare", "item-w"))
+    })
+
+    it("asks first before lending an item on the paddler's own kit, and leaves it on cancel", async () => {
+      mockGetMyItems.mockResolvedValue([werner, splitPaddle])
+      mockGetPackingItems.mockResolvedValue([{ id: "entry-1", item: { id: "item-w", name: "Werner paddle" }, checked: false }])
+      ;(Alert.alert as jest.Mock).mockImplementationOnce((_title, _message, buttons) => {
+        buttons?.find((button: { text: string }) => button.text === "Cancel")?.onPress?.()
+      })
+      const { findByText, getByText } = await render(<InventoryScreen />, { wrapper: WithCachedSurfaces })
+      await findByText("Spare paddle (split)")
+      await waitFor(() => expect(mockGetPackingItems).toHaveBeenCalled())
+
+      await fireEvent.press(getByText("Cover"))
+      await fireEvent.press(getByText("Werner paddle"))
+
+      expect(Alert.alert).toHaveBeenCalledWith(
+        "Lend your Werner paddle to the group?",
+        "It is on your own kit for this trip.",
+        expect.any(Array),
+      )
+      expect(mockContributeItem).not.toHaveBeenCalled()
+    })
+
+    it("offers the cached gear of the requirement's type offline", async () => {
+      mockGetTrip.mockRejectedValue(new Error("Could not reach the server."))
+      mockGetMyItems.mockRejectedValue(new Error("Could not reach the server."))
+      mockLoadRequirementsCache.mockResolvedValue([
+        { id: "req-spare", name: "Spare paddle (split)", status: "needed", category: null, gearType: PADDLE },
+      ])
+      mockLoadGearCache.mockResolvedValue([
+        { id: "item-w", name: "Werner paddle", status: "owned", categoryName: null, defaultPack: false, gearType: PADDLE },
+        { id: "item-s", name: "Split paddle", status: "owned", categoryName: null, defaultPack: false, gearType: PADDLE },
+        { id: "item-t", name: "My tow line", status: "owned", categoryName: null, defaultPack: false, gearType: TOW_LINE },
+      ])
+      const { findByText, getByText, queryByText } = await render(<InventoryScreen />, {
+        wrapper: WithCachedSurfaces,
+      })
+      await findByText("Spare paddle (split)")
+
+      await fireEvent.press(getByText("Cover"))
+      expect(getByText("Werner paddle")).toBeTruthy()
+      expect(queryByText("My tow line")).toBeNull()
+
+      await fireEvent.press(getByText("Split paddle"))
+      expect(mockQueueContribution).toHaveBeenCalledWith("trip-1", "req-spare", "item-s")
+    })
+
+    it("adds a requirement with a shareable type, leaving the category to the type", async () => {
+      mockGetGearTypes.mockResolvedValue([PADDLE, TOW_LINE, PFD])
+      mockGetItemCategories.mockResolvedValue([{ slug: "gear", name: "Gear" }])
+      mockAddRequirement.mockResolvedValue({ id: "req-new", name: "Second spare", gearType: PADDLE })
+      const { findByText, getByText, getByLabelText, getByPlaceholderText, queryByText } = await render(
+        <InventoryScreen />,
+        { wrapper: WithCachedSurfaces },
+      )
+      await findByText("Spare paddle (split)")
+
+      await fireEvent.changeText(getByPlaceholderText("Add a requirement"), "Second spare")
+      await fireEvent.press(getByLabelText("Requirement type"))
+      expect(queryByText("PFD (buoyancy aid)")).toBeNull()
+      await fireEvent.press(getByText("Paddle"))
+      // The type carries its own category, so the category chips go away.
+      expect(queryByText("Gear")).toBeNull()
+      await fireEvent.press(getByText("Add"))
+
+      await waitFor(() =>
+        expect(mockAddRequirement).toHaveBeenCalledWith("inv-1", {
+          name: "Second spare",
+          category: undefined,
+          gearTypeId: PADDLE.id,
+        }),
+      )
+      expect(getByText("Choose a type")).toBeTruthy()
     })
   })
 
@@ -362,7 +513,7 @@ describe("InventoryScreen — group requirements", () => {
     expect(getByText(/Can't reach the server\./)).toBeTruthy()
     expect(getByText(/Last synced 2 days ago/)).toBeTruthy()
     expect(getByText("Add")).toBeDisabled()
-    expect(getByText("Cover")).not.toBeDisabled()
+    expect(getByText("Bring my Spare paddle")).not.toBeDisabled()
     expect(getByPlaceholderText("Add a requirement").props.editable).toBe(false)
   })
 

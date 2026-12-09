@@ -1,3 +1,9 @@
+import {
+  GearTypeSchema,
+  GearTypesSchema,
+  type GearNature,
+  type GearType,
+} from "@shared/dtos/gear-type"
 import { ItemSchema, type Item } from "@shared/dtos/item"
 import { ItemCategoriesSchema, type ItemCategory } from "@shared/dtos/item-category"
 import { TripRequirementSchema, type TripRequirement } from "@shared/dtos/inventory"
@@ -13,15 +19,38 @@ export async function getMyItems(): Promise<Item[]> {
   return raw.map((row) => ItemSchema.parse(row))
 }
 
+// A requirement's type must be shareable (M44): the server refuses a personal one, and takes the
+// type's category in place of `category`.
 export async function addRequirement(
   inventoryId: string,
-  fields: { name: string; category?: string },
+  fields: { name: string; category?: string; gearTypeId?: string },
 ): Promise<TripRequirement> {
   const raw = await apiPost<unknown>(`/api/inventory/${inventoryId}/requirements`, {
     name: fields.name,
     category: fields.category,
+    gearTypeId: fields.gearTypeId,
   })
   return TripRequirementSchema.parse(raw)
+}
+
+// What a piece of gear can be (M44). Public reference data, like the item categories.
+export async function getGearTypes(): Promise<GearType[]> {
+  const raw = await apiGet<unknown>("/api/gear-types")
+  return GearTypesSchema.parse(raw)
+}
+
+// Creates a gear type, or returns the one the name already names, with that type's own nature.
+export async function createGearType(input: { name: string; nature: GearNature }): Promise<GearType> {
+  const raw = await apiPost<unknown>("/api/gear-types/create", {
+    name: input.name,
+    nature: input.nature,
+  })
+  return GearTypeSchema.parse(raw)
+}
+
+// Says what an item is; null leaves it untyped. A type also files the item under its category.
+export async function setItemGearType(itemId: string, gearTypeId: string | null): Promise<void> {
+  await apiPatch(`/api/item/${itemId}`, { gearTypeId })
 }
 
 // Delete-rule collapses to "you may remove only what you proposed" (M6b) —
@@ -63,11 +92,13 @@ export async function getItemCategories(): Promise<ItemCategory[]> {
 export async function createItem(input: {
   name: string
   categoryId?: string | null
+  gearTypeId?: string | null
   status?: string | null
 }): Promise<void> {
   await apiPost("/api/item/create", {
     name: input.name,
     categoryId: input.categoryId ?? null,
+    gearTypeId: input.gearTypeId ?? null,
     status: input.status ?? null,
   })
 }

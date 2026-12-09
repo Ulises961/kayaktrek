@@ -251,5 +251,27 @@ export const migrations = schemaMigrations({
         }),
       ],
     },
+    {
+      // M44 — what each piece of gear and each requirement is, for Cover offline.
+      toVersion: 16,
+      steps: [
+        addColumns({
+          table: "cached_gear",
+          columns: [
+            { name: "gear_type_slug", type: "string", isOptional: true },
+            { name: "gear_type_name", type: "string", isOptional: true },
+            { name: "gear_type_nature", type: "string", isOptional: true },
+          ],
+        }),
+        addColumns({
+          table: "cached_requirements",
+          columns: [
+            { name: "gear_type_slug", type: "string", isOptional: true },
+            { name: "gear_type_name", type: "string", isOptional: true },
+            { name: "gear_type_nature", type: "string", isOptional: true },
+          ],
+        }),
+      ],
+    },
   ],
 })

@@ -47,6 +47,20 @@ describe("migrations", () => {
     expect(addedColumns).toEqual(["cached_requirements.category"])
   })
 
+  it("adds the gear type columns to cached_gear and cached_requirements at v16", () => {
+    const v16 = migrations.sortedMigrations.find((migration) => migration.toVersion === 16)
+    expect(v16).toBeDefined()
+
+    const addedColumns = v16!.steps.flatMap((step) =>
+      step.type === "add_columns" ? [`${step.table}.${step.columns.map((c) => c.name).join(",")}`] : [],
+    )
+
+    expect(addedColumns).toEqual([
+      "cached_gear.gear_type_slug,gear_type_name,gear_type_nature",
+      "cached_requirements.gear_type_slug,gear_type_name,gear_type_nature",
+    ])
+  })
+
   // Both kit tables land in ONE version bump on purpose: every bump is a
   // chance for a device to end up stamped at a version whose migration step
   // was still being written, which has already cost one `adb shell pm clear`.

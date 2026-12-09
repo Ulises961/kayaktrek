@@ -33,11 +33,32 @@ describe("requirements cache", () => {
     )
 
     expect(await loadRequirementsCache("trip-1", database)).toEqual([
-      { id: "req-1", name: "Tent", status: "covered", category: null },
+      { id: "req-1", name: "Tent", status: "covered", category: null, gearType: null },
     ])
     expect(await loadRequirementsCache("trip-2", database)).toEqual([
-      { id: "req-2", name: "Stove", status: "needed", category: null },
+      { id: "req-2", name: "Stove", status: "needed", category: null, gearType: null },
     ])
+  })
+
+  // M44: offline, Cover still offers only gear of the requirement's type.
+  it("carries the requirement's gear type", async () => {
+    const database = createTestDatabase()
+    await saveRequirementsCache(
+      "trip-1",
+      [
+        {
+          id: "req-1",
+          name: "Spare paddle (split)",
+          status: "needed",
+          gearType: { id: "type-1", slug: "paddle", name: "Paddle", nature: "shareable" },
+        },
+      ] as never,
+      [],
+      database,
+    )
+
+    const [cached] = await loadRequirementsCache("trip-1", database)
+    expect(cached.gearType).toEqual({ slug: "paddle", name: "Paddle", nature: "shareable" })
   })
 
   it("wholesale-replaces only the saved trip's rows", async () => {
