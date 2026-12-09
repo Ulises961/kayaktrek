@@ -23,7 +23,7 @@ from Tests.auth_helpers import FakeDenylist, access_token_for
 from Tests.isolated_client import PerRequestContextClient
 from Api.app import createApp
 from Api.database import db as _db
-from Api.seed import seed_item_categories, seed_place_categories
+from Api.seed import seed_gear_types, seed_item_categories, seed_place_categories
 from Models.place_category import PlaceCategory
 
 
@@ -83,6 +83,7 @@ def app(request):
     # Postgres always resolves against the *first* schema on search_path (this worker's own).
     _db.metadata.create_all(bind=_db.engine, checkfirst=False)
     seed_item_categories()
+    seed_gear_types()
     seed_place_categories()
 
     def teardown():

@@ -5,6 +5,7 @@ import re
 
 from Models.item import Item, ItemStatusType
 from Schemas.base_schema import BaseSchema
+from Schemas.gear_type_schema import GearTypeSchema
 from Schemas.item_category_schema import ItemCategorySchema
 
 
@@ -20,6 +21,9 @@ class ItemSchema(BaseSchema):
     category_id = fields.UUID(load_only=True, allow_none=True)
     # read-only: full category object returned in responses
     category = fields.Nested(ItemCategorySchema, dump_only=True)
+    # What the item is (M44); setting it also sets the category, from the type's own.
+    gear_type_id = fields.UUID(load_only=True, allow_none=True)
+    gear_type = fields.Nested(GearTypeSchema, dump_only=True)
 
     checked = fields.Boolean(allow_none=True)
     name = fields.String(allow_none=False, required=True, validate=lambda x: 1 <= len(x.strip()) <= 255)

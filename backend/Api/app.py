@@ -15,7 +15,7 @@ from Api.logging_config import setup_logging
 from Api.observability import setup_logfire
 from Api.openapi import setup_openapi
 from Api.error_handlers import register_error_handlers
-from Api.seed import seed_item_categories, seed_place_categories
+from Api.seed import seed_gear_types, seed_item_categories, seed_place_categories
 from Api.celery_app import init_celery
 from Services.premium_entitlement_service import get_entitlement_provider
 from Services.Utils.json_encoder import CustomJSONProvider
@@ -29,6 +29,7 @@ from Resources.inventory_resource import inventory_api
 from Resources.personal_packing_resource import personal_packing_api
 from Resources.item_resource import item_api
 from Resources.item_category_resource import item_category_api
+from Resources.gear_type_resource import gear_type_api
 from Resources.catalog_item_resource import catalog_item_api
 from Resources.log_resource import log_api
 from Resources.authentication_resource import api as authApi
@@ -106,6 +107,7 @@ def createApp(config_mode: str, *, schema: str | None = None) -> Flask:
     app.register_blueprint(personal_packing_api)
     app.register_blueprint(item_api)
     app.register_blueprint(item_category_api)
+    app.register_blueprint(gear_type_api)
     app.register_blueprint(catalog_item_api)
     app.register_blueprint(itinerary_api)
     app.register_blueprint(log_api)
@@ -142,11 +144,12 @@ def createApp(config_mode: str, *, schema: str | None = None) -> Flask:
 
     @app.cli.command("seed")
     def seed_command() -> None:
-        """Seed static reference data (item/place categories). Idempotent — safe to run
-        on every deploy. Invoked from the `migrate` compose step after `alembic upgrade
+        """Seed static reference data (item/place categories, gear types). Idempotent — safe
+        to run on every deploy. Invoked from the `migrate` compose step after `alembic upgrade
         head`, not at app-factory time, where every gunicorn worker and every Celery and
         migrate process (all of which call createApp()) would race identical inserts."""
         seed_item_categories()
+        seed_gear_types()
         seed_place_categories()
         click.echo("Seed complete.")
 

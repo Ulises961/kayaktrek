@@ -16,6 +16,8 @@ from Schemas.inventory_schema import InventorySchema
 from Schemas.trip_requirement_schema import TripRequirementSchema
 from Api.database import db
 from Models.item import Item, ItemStatusType
+from Models.gear_type import GearNatureType
+from Services.gear_type_service import GearTypeService
 
 logger = logging.getLogger(__name__)
 
@@ -192,6 +194,10 @@ class InventoryService:
         member = InventoryService._get_trip_member(inventory)
         req_data['inventory_id'] = inventory_id
         req = cast(TripRequirement, TripRequirementSchema().load(req_data))
+        if req.gear_type_id is not None:
+            gear_type = GearTypeService.get_for_requirement(req.gear_type_id)
+            if gear_type.category is not None:
+                req.category = gear_type.category.slug
         req.proposed_by_member_id = member.id
         db.session.add(req)
         db.session.commit()
@@ -232,6 +238,7 @@ class InventoryService:
                 "Only owned items can be contributed to a trip requirement; "
                 "confirm you possess this item first"
             )
+        InventoryService._check_item_can_cover(req, item)
 
         existing = db.session.query(RequirementContribution).filter_by(
             requirement_id=req.id, trip_member_id=trip_member.id
@@ -255,6 +262,36 @@ class InventoryService:
             f"to requirement {req_id}"
         )
         return req
+
+    @staticmethod
+    def _check_item_can_cover(req: TripRequirement, item: Item) -> None:
+        """The M44 rules, for the online endpoint and the offline queue alike (ValueError, 400):
+        personal gear never covers a group requirement; a typed requirement takes only an item
+        of its type; and one item covers one requirement per trip.
+
+        Requirements and items from before gear types existed are untyped, and an untyped item
+        still covers an untyped requirement.
+        """
+        if item.gear_type is not None and item.gear_type.nature == GearNatureType.PERSONAL:
+            raise ValueError(
+                f"{item.name} is personal gear: it stays on your own kit and cannot cover "
+                "a group requirement"
+            )
+        if req.gear_type is not None and item.gear_type_id != req.gear_type_id:
+            raise ValueError(f"{req.name} needs a {req.gear_type.name.lower()}, and {item.name} is not one")
+
+        other_requirement: Optional[TripRequirement] = (
+            db.session.query(TripRequirement)
+            .join(RequirementContribution, RequirementContribution.requirement_id == TripRequirement.id)
+            .filter(
+                RequirementContribution.item_id == item.id,
+                TripRequirement.inventory_id == req.inventory_id,
+                TripRequirement.id != req.id,
+            )
+            .first()
+        )
+        if other_requirement is not None:
+            raise ValueError(f"{item.name} already covers {other_requirement.name} on this trip")
 
     @staticmethod
     def unclaim_requirement(inventory_id: str, req_id: str) -> TripRequirement:

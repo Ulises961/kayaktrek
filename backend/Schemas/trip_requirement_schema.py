@@ -4,6 +4,7 @@ from marshmallow import fields, post_load, pre_load, validates, ValidationError
 from Models.trip_requirement import TripRequirement, RequirementStatusType
 from Models.item import ItemStatusType
 from Schemas.base_schema import BaseSchema
+from Schemas.gear_type_schema import GearTypeSchema
 
 _SANITIZE_FIELDS = ("name", "category")
 
@@ -26,6 +27,7 @@ class _ShallowItemSchema(BaseSchema):
     id = fields.UUID(dump_only=True)
     name = fields.String(dump_only=True)
     status = fields.Enum(ItemStatusType, by_value=True, dump_only=True)
+    gear_type = fields.Nested(GearTypeSchema, dump_only=True)
 
 
 class _ContributionSchema(BaseSchema):
@@ -48,6 +50,9 @@ class TripRequirementSchema(BaseSchema):
     name = fields.String(required=True)
     category = fields.String(allow_none=True, load_default=None)
     catalog_item_id = fields.UUID(allow_none=True, load_default=None)
+    # The kind of gear that covers it (M44): must be shareable, and sets the category.
+    gear_type_id = fields.UUID(load_only=True, allow_none=True, load_default=None)
+    gear_type = fields.Nested(GearTypeSchema, dump_only=True)
 
     proposed_by = fields.Nested(_ShallowMemberSchema, dump_only=True)
     contributions = fields.List(

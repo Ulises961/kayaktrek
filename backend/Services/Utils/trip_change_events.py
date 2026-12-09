@@ -40,6 +40,7 @@ from Models.inventory import Inventory
 from Models.invitation import Invitation
 from Models.item import Item
 from Models.item_category import ItemCategory
+from Models.gear_type import GearType
 from Models.itinerary import Itinerary
 from Models.log import Log
 from Models.logistics import Logistics
@@ -212,6 +213,7 @@ EXCLUDED_MODELS: dict[type, str] = {
     SatelliteFeed: "per-user profile setting, not trip-scoped",
     Item: "per-user gear; a trip sees it through TripRequirement/RequirementContribution",
     ItemCategory: "global reference data",
+    GearType: "global reference data; a trip sees it through TripRequirement",
     CatalogItem: "global reference data",
     PlaceCategory: "global reference data",
     MedicalNotesAccessLog: "medical notes are parked (M24); nothing about them may ride this channel",

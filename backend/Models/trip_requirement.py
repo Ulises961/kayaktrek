@@ -6,6 +6,7 @@ from sqlalchemy import UUID, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from Models.base_model import BaseModel
+from Models.gear_type import GearType
 
 if TYPE_CHECKING:
     from Models.trip_member import TripMember
@@ -25,6 +26,12 @@ class TripRequirement(BaseModel):
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     category: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    # The kind of gear that covers it (M44). NULL for a need that is not gear (a permit) and for
+    # requirements added before types existed.
+    gear_type_id: Mapped[Optional[_UUID]] = mapped_column(
+        UUID, ForeignKey("gear_types.id"), nullable=True, index=True
+    )
+    gear_type: Mapped[Optional[GearType]] = relationship(GearType, lazy="joined")
 
     # Provenance: the CatalogItem this requirement was seeded from. NULL for the hardcoded
     # defaults and for requirements added by hand.

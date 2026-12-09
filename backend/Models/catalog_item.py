@@ -6,6 +6,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from Models.base_model import BaseModel
 from Models.item_category import ItemCategory
+from Models.gear_type import GearType
 
 
 class CatalogItem(BaseModel):
@@ -27,3 +28,8 @@ class CatalogItem(BaseModel):
         UUID, ForeignKey("item_categories.id"), nullable=True, index=True
     )
     category: Mapped[Optional["ItemCategory"]] = relationship("ItemCategory", lazy="joined")
+    # Copied onto the requirement a new trip seeds from this template (M44).
+    gear_type_id: Mapped[Optional[_UUID]] = mapped_column(
+        UUID, ForeignKey("gear_types.id"), nullable=True, index=True
+    )
+    gear_type: Mapped[Optional[GearType]] = relationship(GearType, lazy="joined")
