@@ -6,6 +6,7 @@ import { PackagePlusIcon, Trash2Icon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { Item } from "@/lib/dtos/item"
 import type { GearType } from "@/lib/dtos/gear-type"
+import { nameSaysGearType } from "@/lib/inventory/format"
 import {
   setItemOwned,
   deleteItem,
@@ -38,13 +39,21 @@ export function ItemRow({ item, gearTypes }: ItemRowProps) {
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [gearTypeId, setGearTypeId] = useState(item.gearType?.id ?? "")
+  const [choosingType, setChoosingType] = useState(false)
 
   const owned = item.status === "owned"
+  // A type created from the picker reaches `gearTypes` only on the refresh that follows.
+  const chosenType =
+    gearTypes.find((gearType) => gearType.id === gearTypeId) ??
+    (item.gearType?.id === gearTypeId ? item.gearType : null)
+  // The type is shown only where it adds something: "Spare paddle" already says Paddle.
+  const typeIsSaid = !!chosenType && nameSaysGearType(item.name, chosenType.name)
 
   // Shown at once; put back if the server refuses.
   function handleGearTypeChange(next: string) {
     const previous = gearTypeId
     setGearTypeId(next)
+    setChoosingType(false)
     setError(null)
     startTransition(async () => {
       const result = await setItemGearType(item.id!, next || null)
@@ -90,8 +99,23 @@ export function ItemRow({ item, gearTypes }: ItemRowProps) {
       <div className="flex items-center justify-between gap-3">
         {/* Smaller at base so the name, its category and the row's controls fit a 320px
             row without wrapping; full size once there is width for it. */}
-        <span className={cn("text-xs font-medium sm:text-sm", !owned && "text-muted-foreground")}>
-          {item.name}
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <span className={cn("text-xs font-medium sm:text-sm", !owned && "text-muted-foreground")}>
+            {item.name}
+          </span>
+          {!typeIsSaid && !choosingType && (
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={() => setChoosingType(true)}
+              aria-label={
+                gearTypeId ? `Change the type of ${item.name}` : `Set the type of ${item.name}`
+              }
+              className="text-muted-foreground hover:text-foreground text-[11px] underline-offset-2 hover:underline"
+            >
+              {gearTypeId ? (chosenType?.name ?? "Type") : "Set type"}
+            </button>
+          )}
         </span>
         <div className="flex items-center gap-2">
           <label className="text-muted-foreground flex cursor-pointer items-center gap-1.5 text-[11px]">
@@ -156,14 +180,26 @@ export function ItemRow({ item, gearTypes }: ItemRowProps) {
           </AlertDialog>
         </div>
       </div>
-      <GearTypeSelect
-        aria-label={`Type of ${item.name}`}
-        gearTypes={gearTypes}
-        value={gearTypeId}
-        onChange={handleGearTypeChange}
-        disabled={isPending}
-        className="sm:max-w-[14rem] [&_select]:h-7 [&_select]:text-xs"
-      />
+      {choosingType && (
+        <div className="flex items-start gap-2">
+          <GearTypeSelect
+            aria-label={`Type of ${item.name}`}
+            gearTypes={gearTypes}
+            value={gearTypeId}
+            onChange={handleGearTypeChange}
+            disabled={isPending}
+            className="min-w-0 flex-1 sm:max-w-[14rem] [&_select]:h-7 [&_select]:text-xs"
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 text-xs"
+            onClick={() => setChoosingType(false)}
+          >
+            Cancel
+          </Button>
+        </div>
+      )}
       {error && <p className="text-destructive text-xs">{error}</p>}
     </ListRow>
   )

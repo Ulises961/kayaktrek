@@ -89,53 +89,84 @@ describe("ItemRow", () => {
   })
 
   describe("its gear type", () => {
-    const typedPaddle: Item = { ...OWNED, name: "Werner paddle", gearType: PADDLE }
+    const camano: Item = { ...OWNED, name: "Werner Camano", gearType: PADDLE }
+    const sparePaddle: Item = { ...OWNED, name: "Spare paddle", gearType: PADDLE }
 
-    it("shows the item's type and changes it", async () => {
-      const user = userEvent.setup()
-      render(<ItemRow gearTypes={GEAR_TYPES} item={OWNED} />)
-      const picker = screen.getByRole("combobox", {
-        name: "Type of Bilge pump",
-      }) as HTMLSelectElement
-      expect(picker.value).toBe("")
-
-      await user.selectOptions(picker, "Paddle")
-
-      expect(mockSetItemGearType).toHaveBeenCalledWith(OWNED.id, PADDLE.id)
-      expect(mockRefresh).toHaveBeenCalled()
-      expect(picker.value).toBe(PADDLE.id)
+    it("shows nothing about the type when the name already says it", () => {
+      render(<ItemRow gearTypes={GEAR_TYPES} item={sparePaddle} />)
+      expect(screen.queryByText(PADDLE.name)).not.toBeInTheDocument()
+      expect(screen.queryByRole("combobox")).not.toBeInTheDocument()
+      expect(screen.queryByRole("button", { name: /type of Spare paddle/ })).not.toBeInTheDocument()
     })
 
-    it("offers personal types too, since the closet holds personal gear", () => {
-      render(<ItemRow gearTypes={GEAR_TYPES} item={OWNED} />)
-      expect(screen.getByRole("option", { name: PFD.name })).toBeInTheDocument()
+    it("names the type beside a name that does not say it, with no picker until asked", () => {
+      render(<ItemRow gearTypes={GEAR_TYPES} item={camano} />)
+      expect(
+        screen.getByRole("button", { name: "Change the type of Werner Camano" }),
+      ).toHaveTextContent(PADDLE.name)
+      expect(screen.queryByRole("combobox")).not.toBeInTheDocument()
     })
 
-    it("clears the type with No type", async () => {
+    it("opens the picker from the type and saves the one chosen", async () => {
       const user = userEvent.setup()
-      render(<ItemRow gearTypes={GEAR_TYPES} item={typedPaddle} />)
+      render(<ItemRow gearTypes={GEAR_TYPES} item={camano} />)
+
+      await user.click(screen.getByRole("button", { name: "Change the type of Werner Camano" }))
       const picker = screen.getByRole("combobox", {
-        name: "Type of Werner paddle",
+        name: "Type of Werner Camano",
       }) as HTMLSelectElement
       expect(picker.value).toBe(PADDLE.id)
-
       await user.selectOptions(picker, "No type")
 
-      expect(mockSetItemGearType).toHaveBeenCalledWith(OWNED.id, null)
+      expect(mockSetItemGearType).toHaveBeenCalledWith(camano.id, null)
+      expect(mockRefresh).toHaveBeenCalled()
+      expect(screen.queryByRole("combobox")).not.toBeInTheDocument()
+    })
+
+    it("asks an untyped item to be typed, since only typed gear fills a typed requirement", async () => {
+      const user = userEvent.setup()
+      render(<ItemRow gearTypes={GEAR_TYPES} item={OWNED} />)
+
+      await user.click(screen.getByRole("button", { name: "Set the type of Bilge pump" }))
+      // Personal types are on offer: the closet holds personal gear too.
+      expect(screen.getByRole("option", { name: PFD.name })).toBeInTheDocument()
+      await user.selectOptions(
+        screen.getByRole("combobox", { name: "Type of Bilge pump" }),
+        "Paddle",
+      )
+
+      expect(mockSetItemGearType).toHaveBeenCalledWith(OWNED.id, PADDLE.id)
+      expect(
+        screen.getByRole("button", { name: "Change the type of Bilge pump" }),
+      ).toHaveTextContent(PADDLE.name)
+    })
+
+    it("closes the picker without saving on Cancel", async () => {
+      const user = userEvent.setup()
+      render(<ItemRow gearTypes={GEAR_TYPES} item={camano} />)
+
+      await user.click(screen.getByRole("button", { name: "Change the type of Werner Camano" }))
+      await user.click(screen.getByRole("button", { name: "Cancel" }))
+
+      expect(screen.queryByRole("combobox")).not.toBeInTheDocument()
+      expect(mockSetItemGearType).not.toHaveBeenCalled()
     })
 
     it("shows the error and puts the type back when the change fails", async () => {
       const user = userEvent.setup()
       mockSetItemGearType.mockResolvedValueOnce({ success: false, error: "Unknown gear type" })
-      render(<ItemRow gearTypes={GEAR_TYPES} item={typedPaddle} />)
-      const picker = screen.getByRole("combobox", {
-        name: "Type of Werner paddle",
-      }) as HTMLSelectElement
+      render(<ItemRow gearTypes={GEAR_TYPES} item={camano} />)
 
-      await user.selectOptions(picker, PFD.name)
+      await user.click(screen.getByRole("button", { name: "Change the type of Werner Camano" }))
+      await user.selectOptions(
+        screen.getByRole("combobox", { name: "Type of Werner Camano" }),
+        PFD.name,
+      )
 
       expect(screen.getByText("Unknown gear type")).toBeInTheDocument()
-      expect(picker.value).toBe(PADDLE.id)
+      expect(
+        screen.getByRole("button", { name: "Change the type of Werner Camano" }),
+      ).toHaveTextContent(PADDLE.name)
       expect(mockRefresh).not.toHaveBeenCalled()
     })
   })
