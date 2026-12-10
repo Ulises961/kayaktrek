@@ -16,6 +16,7 @@ import uuid_extension
 from sqlalchemy import select
 
 from Api.database import db as _db
+from Models.catalog_item import CatalogItem
 from Models.gear_type import GearType
 from Models.item import Item
 from Models.requirement_contribution import RequirementContribution
@@ -168,6 +169,26 @@ def test_refuses_a_type_without_a_usable_name_or_nature(client, auth_headers, pa
     _session_still_usable()
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        pytest.param("K" * 101, id="longer than 100 characters"),
+        pytest.param("--- / ---", id="punctuation only"),
+        # Passes the schema's letter check, but neither letter decomposes to ASCII, so the
+        # name would file under an empty slug.
+        pytest.param("ØÆ", id="no ASCII slug"),
+    ],
+)
+def test_refuses_a_name_that_cannot_file_a_type(client, auth_headers, name):
+    types_before = _db.session.query(GearType).count()
+
+    response = client.post(f"{GEAR_TYPE_ENDPOINT}/create", headers=auth_headers, json={"name": name, "nature": "shareable"})
+
+    assert response.status_code in (400, 422)
+    assert _db.session.query(GearType).count() == types_before
+    _session_still_usable()
+
+
 # ---------------------------------------------------------------------------
 # Items
 # ---------------------------------------------------------------------------
@@ -193,17 +214,36 @@ def test_changing_an_item_s_type_changes_its_category(client, auth_headers):
     assert stored.category.slug == "first_aid"
 
 
-def test_an_unknown_type_is_refused_and_the_item_left_alone(client, auth_headers):
+@pytest.mark.parametrize(
+    "gear_type_id",
+    [
+        pytest.param(str(uuid_extension.uuid7()), id="names no type"),
+        pytest.param("not-a-uuid", id="not an id at all"),
+    ],
+)
+def test_an_unknown_type_is_refused_and_the_item_left_alone(client, auth_headers, gear_type_id):
     item = _create_item(client, auth_headers, "Mystery", _type_id(client, "paddle"))
 
-    response = client.patch(
-        f"{ITEM_ENDPOINT}/{item['id']}", headers=auth_headers, json={"gearTypeId": str(uuid_extension.uuid7())}
-    )
+    response = client.patch(f"{ITEM_ENDPOINT}/{item['id']}", headers=auth_headers, json={"gearTypeId": gear_type_id})
 
     assert response.status_code == 400
     stored = _db.session.get(Item, UUID(item["id"]))
     _db.session.refresh(stored)
     assert stored.gear_type.slug == "paddle"
+    _session_still_usable()
+
+
+def test_clearing_an_item_s_type_keeps_the_category_it_was_filed_under(client, auth_headers):
+    item = _create_item(client, auth_headers, "Old paddle", _type_id(client, "paddle"))
+
+    response = client.patch(f"{ITEM_ENDPOINT}/{item['id']}", headers=auth_headers, json={"gearTypeId": None})
+
+    assert response.status_code == 200, response.data
+    assert response.json["gearType"] is None
+    stored = _db.session.get(Item, UUID(item["id"]))
+    _db.session.refresh(stored)
+    assert stored.gear_type_id is None
+    assert stored.category.slug == "gear"
 
 
 # ---------------------------------------------------------------------------
@@ -373,6 +413,96 @@ def test_a_catalog_reset_to_default_carries_the_types_into_the_next_trip(client,
     finally:
         for row in client.get(f"{CATALOG_ITEM_ENDPOINT}/all", headers=auth_headers_2).json:
             client.delete(f"{CATALOG_ITEM_ENDPOINT}/{row['id']}", headers=auth_headers_2)
+
+
+@pytest.fixture
+def template_owner(client, auth_headers_2):
+    """A second paddler whose catalog template is emptied afterwards: a non-empty template
+    would seed every trip that paddler creates in a later test."""
+    yield auth_headers_2
+    for row in client.get(f"{CATALOG_ITEM_ENDPOINT}/all", headers=auth_headers_2).json:
+        client.delete(f"{CATALOG_ITEM_ENDPOINT}/{row['id']}", headers=auth_headers_2)
+
+
+def _create_template(client, headers, payload):
+    return client.post(f"{CATALOG_ITEM_ENDPOINT}/create", headers=headers, json=payload)
+
+
+def test_a_template_takes_a_shareable_type_and_files_under_its_category(client, template_owner, category_ids):
+    response = _create_template(
+        client,
+        template_owner,
+        {"name": "Spare tow line", "gearTypeId": _type_id(client, "tow_line"), "categoryId": category_ids["first_aid"]},
+    )
+
+    assert response.status_code == 201, response.data
+    stored = _db.session.get(CatalogItem, UUID(response.json["id"]))
+    assert stored.gear_type.slug == "tow_line"
+    # The type's category wins over the one the client sent.
+    assert stored.category.slug == "gear"
+
+
+def test_a_template_refuses_a_personal_type(client, template_owner):
+    response = _create_template(
+        client, template_owner, {"name": "Everyone's spray deck", "gearTypeId": _type_id(client, "spray_deck")}
+    )
+
+    assert response.status_code == 400
+    assert _db.session.query(CatalogItem).filter_by(name="Everyone's spray deck").count() == 0
+    _session_still_usable()
+
+
+def test_retyping_a_template_moves_it_to_the_new_type_s_category(client, template_owner):
+    template = _create_template(
+        client, template_owner, {"name": "Group kit", "gearTypeId": _type_id(client, "tow_line")}
+    ).json
+
+    response = client.patch(
+        f"{CATALOG_ITEM_ENDPOINT}/{template['id']}",
+        headers=template_owner,
+        json={"gearTypeId": _type_id(client, "first_aid_kit")},
+    )
+
+    assert response.status_code == 200, response.data
+    stored = _db.session.get(CatalogItem, UUID(template["id"]))
+    _db.session.refresh(stored)
+    assert stored.gear_type.slug == "first_aid_kit"
+    assert stored.category.slug == "first_aid"
+
+
+def test_retyping_a_template_to_personal_gear_is_refused_and_the_template_left_alone(client, template_owner):
+    template = _create_template(
+        client, template_owner, {"name": "Group paddle", "gearTypeId": _type_id(client, "paddle")}
+    ).json
+
+    response = client.patch(
+        f"{CATALOG_ITEM_ENDPOINT}/{template['id']}",
+        headers=template_owner,
+        json={"gearTypeId": _type_id(client, "spray_deck")},
+    )
+
+    assert response.status_code == 400
+    stored = _db.session.get(CatalogItem, UUID(template["id"]))
+    _db.session.refresh(stored)
+    assert stored.gear_type.slug == "paddle"
+    _session_still_usable()
+
+
+def test_clearing_a_template_s_type_keeps_its_category(client, template_owner):
+    template = _create_template(
+        client, template_owner, {"name": "Something shared", "gearTypeId": _type_id(client, "paddle")}
+    ).json
+
+    response = client.patch(
+        f"{CATALOG_ITEM_ENDPOINT}/{template['id']}", headers=template_owner, json={"gearTypeId": None}
+    )
+
+    assert response.status_code == 200, response.data
+    assert response.json["gearType"] is None
+    stored = _db.session.get(CatalogItem, UUID(template["id"]))
+    _db.session.refresh(stored)
+    assert stored.gear_type_id is None
+    assert stored.category.slug == "gear"
 
 
 # ---------------------------------------------------------------------------
