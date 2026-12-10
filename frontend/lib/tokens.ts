@@ -112,6 +112,12 @@ export const lightTokens = {
   cta: "#dc9822", // oklch(0.73 0.145 75) — a lighter, more yellow amber than palette.sunset500 (d97706)
   ctaForeground: "#000d1c",
 
+  // Live / under way — a button that starts or shows something happening in real time
+  // (share position, close day). Mirrors web's `--foam` and `liveButtonClass`. Dark ink, not
+  // white: white on this teal is 3.3:1, under AA for button text; the ink is 5.9:1.
+  foam: "#009e8f", // oklch(0.62 0.13 184)
+  foamForeground: "#000d1c",
+
   // Shadcn's own meaning: the quiet surface a hovered or highlighted row sits on. Same
   // value as `secondary` by construction, matching web's globals.css.
   accent: "#cceef7",
@@ -171,6 +177,9 @@ export const darkTokens = {
 
   cta: "#e4a40f", // oklch(0.76 0.155 80) — darker/richer than palette.sunset400 (f59e0b)
   ctaForeground: "#000d1c",
+
+  foam: "#009788", // oklch(0.6 0.12 184); ink on it is 5.4:1
+  foamForeground: "#000d1c",
 
   accent: "#002843", // same oklch as secondary
   accentForeground: "#f5fbfe",

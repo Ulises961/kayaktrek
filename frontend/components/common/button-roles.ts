@@ -3,8 +3,9 @@
  *
  * `/design` §3 states the rule — each role has one colour, no exceptions — with four
  * roles: CTA on sunset, live/motion on foam, structure on ocean (the default variant),
- * destructive on red (the `destructive` variant). The primitive covers structure and
- * destructive; these cover the other two without editing a shadcn file by hand.
+ * destructive on red. The primitive covers structure and a dialog's destructive confirm;
+ * these cover CTA, live and the labelled destructive trigger without editing a shadcn file
+ * by hand.
  *
  * Exported as class strings rather than wrapper components because the call sites need
  * `asChild` (a `Link` inside a `Button`, an `AlertDialogTrigger` around one), which a
@@ -46,9 +47,22 @@ export const ctaButtonClass = "bg-cta text-cta-foreground hover:bg-cta/90"
 export const ctaEchoClass = "hover:bg-cta hover:text-cta-foreground hover:border-cta"
 
 /**
+ * A labelled destructive action — delete, remove, block, abort — quiet at rest, red on reach.
+ *
+ * Same shape as `ctaEchoClass`: a solid red fill on every such button made deleting the
+ * loudest thing on the page, so the fill waits for the hover. Pair with `variant="outline"`.
+ * A self-explanatory icon-only control in a dense row (a trash can) stays a neutral `ghost`,
+ * and the confirm inside a destructive dialog keeps the solid `destructive` variant: there the
+ * opening was the reach.
+ */
+export const destructiveEchoClass =
+  "hover:bg-destructive hover:text-white hover:border-destructive dark:hover:bg-destructive/60"
+
+/**
  * Live / motion — something happening right now, in real time.
  *
  * The same hue the `happening` state badge and the map's position markers carry, so one
- * concept keeps one colour across the surfaces it appears on.
+ * concept keeps one colour across the surfaces it appears on. Ink on the fill, not white:
+ * white on foam is 3.3:1.
  */
-export const liveButtonClass = "bg-foam hover:bg-foam/90 text-white"
+export const liveButtonClass = "bg-foam text-foam-foreground hover:bg-foam/90"

@@ -4,6 +4,7 @@ import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { requestAccountDeletion } from "@/lib/profile/actions"
 import { Button } from "@/components/ui/button"
+import { destructiveEchoClass } from "@/components/common/button-roles"
 import {
   Dialog,
   DialogContent,
@@ -43,7 +44,12 @@ export function DeleteAccountButton() {
             algorithm trims each element's text before joining, so a space living inside the
             span is discarded and the name computes as "Requestaccount deletion". Same
             pairing as ImportGpxButton. */}
-        <Button variant="destructive" size="sm" aria-label="Request account deletion">
+        <Button
+          variant="outline"
+          size="sm"
+          className={destructiveEchoClass}
+          aria-label="Request account deletion"
+        >
           Request<span className="sr-only sm:not-sr-only"> account</span> deletion
         </Button>
       </DialogTrigger>

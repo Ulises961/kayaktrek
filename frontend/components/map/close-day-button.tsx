@@ -3,6 +3,8 @@
 import { useState, useTransition } from "react"
 import { CalendarCheckIcon } from "lucide-react"
 import { closeDay } from "@/lib/live/actions"
+import { cn } from "@/lib/utils"
+import { liveButtonClass } from "@/components/common/button-roles"
 import { Button } from "@/components/ui/button"
 import {
   AlertDialog,
@@ -37,10 +39,9 @@ export function CloseDayButton({ tripId }: CloseDayButtonProps) {
       <AlertDialog>
         <AlertDialogTrigger asChild>
           <Button
-            variant="secondary"
             size="sm"
             disabled={isPending}
-            className="rounded-full shadow"
+            className={cn("rounded-full shadow", liveButtonClass)}
           >
             <CalendarCheckIcon className="size-3.5" />
             {/* Icon-only on a phone so the status chip, this and the Annotate FAB
