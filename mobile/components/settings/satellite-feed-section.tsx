@@ -8,7 +8,7 @@ import {
   type SatelliteFeed,
   type SatelliteFeedFormValues,
 } from "@shared/dtos/satellite-feed"
-import { palette } from "@shared/tokens"
+import { lightTokens, palette } from "@shared/tokens"
 import { formatTimeAgo } from "@shared/utils/date"
 
 import { Button } from "@mobile/components/ui/button"
@@ -169,11 +169,11 @@ export function SatelliteFeedSection() {
                   Edit
                 </Button>
                 <Button
-                  variant="outline"
+                  variant="destructive-outline"
                   size="sm"
                   onPress={() => confirmDelete(feed)}
                   testID={`satellite-remove-${feed.id}`}
-                  icon={<TrashIcon size={14} color={palette.ocean700} />}
+                  icon={<TrashIcon size={14} color={lightTokens.destructive} />}
                 >
                   Remove
                 </Button>

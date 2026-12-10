@@ -152,8 +152,9 @@ export function TripForm({
             Cancel
           </Button>
         )}
+        {/* Structure for both create and edit: the "New trip" that opens the create form is
+            the CTA, as on web. */}
         <Button
-          variant="cta"
           className="flex-1"
           disabled={submitting}
           onPress={submit}

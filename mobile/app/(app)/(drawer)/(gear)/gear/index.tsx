@@ -314,7 +314,6 @@ export default function GearScreen() {
               )}
               <Row className="gap-2">
                 <Button
-                  variant="cta"
                   disabled={adding || isOffline}
                   onPress={() => void submitNewItem()}
                   testID="gear-add-submit"
@@ -374,7 +373,7 @@ export default function GearScreen() {
                         disabled={isOffline}
                         onPress={() => confirmDelete(item)}
                         testID={`delete-${item.id}`}
-                        icon={<Trash2Icon size={14} color={lightTokens.destructive} />}
+                        icon={<Trash2Icon size={14} color={lightTokens.mutedForeground} />}
                       />
                     </Row>
 

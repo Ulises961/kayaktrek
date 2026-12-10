@@ -4,7 +4,7 @@ import { Alert, Linking, Pressable } from "react-native"
 
 import type { TravelDocument } from "@shared/dtos/travel-document"
 import { attachmentFileName } from "@shared/travel-documents/attachment"
-import { lightTokens, palette } from "@shared/tokens"
+import { palette } from "@shared/tokens"
 
 import { Button } from "@mobile/components/ui/button"
 import { Row, Stack } from "@mobile/components/ui/layout"
@@ -138,7 +138,7 @@ export function DocumentDetails({
                 disabled={busy}
                 onPress={() => confirmRemoval(id, fileName)}
               >
-                <XIcon size={14} color={lightTokens.destructive} />
+                <XIcon size={14} color={palette.ocean700} />
               </Button>
             </>
           )}
