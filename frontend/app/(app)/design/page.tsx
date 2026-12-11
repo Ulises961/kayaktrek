@@ -5,6 +5,13 @@ import { UserAvatar } from "@/components/common/user-avatar"
 import { ThemeToggle } from "@/components/common/theme-toggle"
 import { TripCard } from "@/components/common/trip-card"
 import { Button } from "@/components/ui/button"
+import {
+  ctaButtonClass,
+  ctaEchoClass,
+  destructiveEchoClass,
+  liveButtonClass,
+} from "@/components/common/button-roles"
+import { cn } from "@/lib/utils"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { WavesIcon, UsersIcon, RadioIcon } from "lucide-react"
@@ -259,10 +266,7 @@ export default function DesignPage() {
                 </div>
                 <span className="text-muted-foreground text-sm">3 crew</span>
               </div>
-              <Button
-                size="sm"
-                className="gap-1.5 bg-[var(--foam)] text-white hover:bg-[var(--foam)]/90"
-              >
+              <Button size="sm" className={cn("gap-1.5", liveButtonClass)}>
                 <RadioIcon className="size-3.5" />
                 Live tracking
               </Button>
@@ -277,18 +281,17 @@ export default function DesignPage() {
           <div className="flex flex-col gap-1.5">
             <Label>CTA — sunset accent</Label>
             <div className="flex gap-2">
-              <Button className="bg-[var(--cta)] text-[var(--cta-foreground)] hover:bg-[var(--cta)]/90">
-                Start expedition
+              <Button className={ctaButtonClass}>Start expedition</Button>
+              <Button variant="outline" className={ctaEchoClass}>
+                Use this route
               </Button>
             </div>
           </div>
           <div className="flex flex-col gap-1.5">
             <Label>Live / motion — foam</Label>
             <div className="flex gap-2">
-              <Button className="bg-[var(--foam)] text-white hover:bg-[var(--foam)]/90">
-                Track live
-              </Button>
-              <Button className="bg-[var(--foam)] text-white hover:bg-[var(--foam)]/90" size="sm">
+              <Button className={liveButtonClass}>Track live</Button>
+              <Button className={liveButtonClass} size="sm">
                 Share position
               </Button>
             </div>
@@ -304,9 +307,12 @@ export default function DesignPage() {
             </div>
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label>Destructive</Label>
+            <Label>Destructive — red on reach, solid only to confirm</Label>
             <div className="flex gap-2">
-              <Button variant="destructive">Leave trip</Button>
+              <Button variant="outline" className={destructiveEchoClass}>
+                Leave trip
+              </Button>
+              <Button variant="destructive">Yes, leave</Button>
             </div>
           </div>
         </div>
@@ -371,7 +377,7 @@ export default function DesignPage() {
             <div className="h-full w-2/3 rounded-full bg-[var(--foam)]" />
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" className="bg-[var(--foam)] text-white hover:bg-[var(--foam)]/90">
+            <Button size="sm" className={liveButtonClass}>
               <RadioIcon className="size-3.5" /> Live
             </Button>
             <span className="inline-flex items-center gap-1 rounded-full bg-[var(--foam-soft,var(--secondary))] px-3 py-1 text-xs font-medium text-[var(--foam)]">

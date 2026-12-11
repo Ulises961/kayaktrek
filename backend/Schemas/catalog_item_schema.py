@@ -5,6 +5,7 @@ from Services.Utils.text_sanitizer import sanitize_text
 
 from Models.catalog_item import CatalogItem
 from Schemas.base_schema import BaseSchema
+from Schemas.gear_type_schema import GearTypeSchema
 from Schemas.item_category_schema import ItemCategorySchema
 
 
@@ -20,6 +21,9 @@ class CatalogItemSchema(BaseSchema):
     category_id = fields.UUID(load_only=True, allow_none=True)
     # read-only: full category object returned in responses
     category = fields.Nested(ItemCategorySchema, dump_only=True)
+    # Copied onto the requirement a trip seeds from this template (M44); must be shareable.
+    gear_type_id = fields.UUID(load_only=True, allow_none=True)
+    gear_type = fields.Nested(GearTypeSchema, dump_only=True)
 
     name = fields.String(allow_none=False, required=True, validate=lambda x: 1 <= len(x.strip()) <= 255)
     # dump_only: stamped from auth context in @post_load, never accepted from client

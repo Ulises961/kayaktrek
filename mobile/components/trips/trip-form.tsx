@@ -165,8 +165,8 @@ export function TripForm({
           {error}
         </Text>
       )}
+      {/* Structure, not CTA: the New trip that opened this form was the CTA, as on web. */}
       <Button
-        variant="cta"
         disabled={submitting}
         onPress={() => onSubmit(form.collect())}
         testID="trip-form-submit"

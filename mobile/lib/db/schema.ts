@@ -19,7 +19,7 @@ import { appSchema, tableSchema } from "nitromelondb/Schema"
 // one, real installs already on v4 immediately hit "no such table:
 // cached_connections" once the app started reading from it.
 export const appDatabaseSchema = appSchema({
-  version: 15,
+  version: 16,
   tables: [
     tableSchema({
       // When each cached surface was last successfully refreshed from the
@@ -287,6 +287,10 @@ export const appDatabaseSchema = appSchema({
         { name: "name", type: "string" },
         { name: "status", type: "string", isOptional: true },
         { name: "category", type: "string", isOptional: true },
+        // M44 (v16): the kind of gear that covers it, so Cover offers only matching gear offline.
+        { name: "gear_type_slug", type: "string", isOptional: true },
+        { name: "gear_type_name", type: "string", isOptional: true },
+        { name: "gear_type_nature", type: "string", isOptional: true },
       ],
     }),
     tableSchema({
@@ -313,6 +317,11 @@ export const appDatabaseSchema = appSchema({
         // regardless of what it actually is.
         { name: "category_name", type: "string", isOptional: true },
         { name: "default_pack", type: "boolean", isOptional: true },
+        // M44 (v16): what the item is. Cover matches a requirement's type on the slug and never
+        // offers personal gear, offline as online.
+        { name: "gear_type_slug", type: "string", isOptional: true },
+        { name: "gear_type_name", type: "string", isOptional: true },
+        { name: "gear_type_nature", type: "string", isOptional: true },
       ],
     }),
     tableSchema({

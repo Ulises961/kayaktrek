@@ -5,6 +5,7 @@ from typing import Optional
 from Models.base_model import BaseModel
 from uuid import UUID as _UUID
 from Models.item_category import ItemCategory
+from Models.gear_type import GearType
 
 
 class ItemStatusType(enum.Enum):
@@ -18,6 +19,11 @@ class Item(BaseModel):
         UUID, ForeignKey('item_categories.id'), nullable=True, index=True
     )
     category: Mapped[Optional["ItemCategory"]] = relationship("ItemCategory", lazy="joined")  # noqa: F821
+    # What the item is: a requirement is covered only by gear of its own type (M44).
+    gear_type_id: Mapped[Optional[_UUID]] = mapped_column(
+        UUID, ForeignKey("gear_types.id"), nullable=True, index=True
+    )
+    gear_type: Mapped[Optional[GearType]] = relationship(GearType, lazy="joined")
     checked: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
     name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     status: Mapped[Optional[ItemStatusType]] = mapped_column(

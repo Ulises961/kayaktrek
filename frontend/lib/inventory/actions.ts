@@ -9,6 +9,8 @@ export type InventoryActionResult = { success: true } | { success: false; error:
 export interface CreateItemInput {
   name: string
   categoryId?: string
+  /** Sets the category too, from the type's own (M44). */
+  gearTypeId?: string
   status?: ItemStatus
 }
 
@@ -19,6 +21,7 @@ export async function createItem(input: CreateItemInput): Promise<InventoryActio
     await apiPost("/api/item/create", {
       name: input.name,
       categoryId: input.categoryId,
+      gearTypeId: input.gearTypeId,
       status: input.status,
     })
     revalidatePath("/gear")
@@ -34,6 +37,22 @@ export async function createItem(input: CreateItemInput): Promise<InventoryActio
 export async function setItemOwned(itemId: string, owned: boolean): Promise<InventoryActionResult> {
   try {
     await apiPatch(`/api/item/${itemId}`, { status: owned ? "owned" : "suggested" })
+    revalidatePath("/gear")
+    return { success: true }
+  } catch (e) {
+    if (isRedirectError(e)) throw e
+    return { success: false, error: e instanceof Error ? e.message : "Failed to update gear." }
+  }
+}
+
+// Says what an item is (M44), which decides the requirements it can cover; null leaves it
+// untyped. A type also files the item under the type's category.
+export async function setItemGearType(
+  itemId: string,
+  gearTypeId: string | null,
+): Promise<InventoryActionResult> {
+  try {
+    await apiPatch(`/api/item/${itemId}`, { gearTypeId })
     revalidatePath("/gear")
     return { success: true }
   } catch (e) {
@@ -85,6 +104,8 @@ export async function deleteItem(itemId: string): Promise<InventoryActionResult>
 export interface AddRequirementInput {
   name: string
   category?: string
+  /** A shareable type (M44); the server refuses a personal one and takes the type's category. */
+  gearTypeId?: string
 }
 
 // Adds a requirement slot to a trip inventory. Any trip member may manage
@@ -98,6 +119,7 @@ export async function addRequirement(
     await apiPost(`/api/inventory/${inventoryId}/requirements`, {
       name: input.name,
       category: input.category,
+      gearTypeId: input.gearTypeId,
     })
     if (tripId) revalidatePath(`/trips/${tripId}/items`)
     return { success: true }

@@ -55,6 +55,7 @@
 
   /* Foam — live / motion / active state */
   --color-foam: var(--foam);
+  --color-foam-foreground: var(--foam-foreground);
   --color-foam-soft: var(--foam-soft);
 
   /* Surface layers — depth without elevation */
@@ -197,8 +198,10 @@
   --surface-2: oklch(0.965 0.006 90); /* warm mid layer */
   --surface-3: oklch(0.945 0.01 88); /* warm inset panel */
 
-  /* Foam — v1 baseline (raw palette value, no semantic role yet) */
+  /* Foam — live / under way. Ink, not white, on a foam fill: white is 3.3:1 here, the
+     ink 5.9:1 (5.4:1 on the dark-mode foam). */
   --foam: oklch(0.62 0.13 184);
+  --foam-foreground: oklch(0.155 0.04 245);
   --foam-soft: oklch(0.92 0.03 185); /* light teal tint */
 
   /* Soft tint variants — v1 baseline */
@@ -370,6 +373,7 @@
   --surface-2: oklch(0.17 0.038 247);
   --surface-3: oklch(0.155 0.04 245);
   --foam: oklch(0.6 0.12 184);
+  --foam-foreground: oklch(0.155 0.04 245);
   --foam-soft: oklch(0.265 0.068 243);
   --primary-soft: oklch(0.265 0.068 243);
   --cta-soft: oklch(0.265 0.04 75);

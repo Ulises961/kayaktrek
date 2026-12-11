@@ -3,7 +3,7 @@ import { useState } from "react"
 import { Alert } from "react-native"
 
 import type { TravelDocument } from "@shared/dtos/travel-document"
-import { lightTokens, palette } from "@shared/tokens"
+import { palette } from "@shared/tokens"
 import { attachmentFileName } from "@shared/travel-documents/attachment"
 
 import { Button } from "@mobile/components/ui/button"
@@ -91,7 +91,7 @@ export function AttachmentControls({
             disabled={busy}
             onPress={() => confirmRemoval(id, fileName)}
           >
-            <XIcon size={14} color={lightTokens.destructive} />
+            <XIcon size={14} color={palette.ocean700} />
           </Button>
         </Row>
       ) : (

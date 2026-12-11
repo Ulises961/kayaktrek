@@ -4,10 +4,13 @@ import { CheckIcon, PlusIcon, PocketKnifeIcon, Trash2Icon } from "lucide-react-n
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { ActivityIndicator, Alert, RefreshControl, ScrollView } from "react-native"
 
+import type { GearType } from "@shared/dtos/gear-type"
 import type { Item } from "@shared/dtos/item"
 import type { ItemCategory } from "@shared/dtos/item-category"
+import { nameSaysGearType } from "@shared/inventory/format"
 import { lightTokens, palette } from "@shared/tokens"
 
+import { GearTypePicker } from "@mobile/components/inventory/gear-type-picker"
 import { Button } from "@mobile/components/ui/button"
 import { Card, CardContent } from "@mobile/components/ui/card"
 import { Chip } from "@mobile/components/ui/chip"
@@ -23,9 +26,11 @@ import { useLiveCache } from "@mobile/lib/db/use-live-cache"
 import {
   createItem,
   deleteItem,
+  getGearTypes,
   getItemCategories,
   getMyItems,
   setDefaultPack,
+  setItemGearType,
 } from "@mobile/lib/inventory/actions"
 import { recheckConnectivity, useIsOffline } from "@mobile/lib/network/use-is-offline"
 
@@ -51,7 +56,18 @@ function toItem(gear: GearCardData): Item {
     category: gear.categoryName
       ? { name: gear.categoryName, slug: gear.categoryName.toLowerCase() }
       : null,
+    gearType: gear.gearType,
   } as Item
+}
+
+// A cached item keeps its type's slug, not its id, so the picker finds the chosen type by slug.
+function chosenTypeId(item: Item, gearTypes: GearType[]): string | null {
+  if (!item.gearType) return null
+  return (
+    item.gearType.id ??
+    gearTypes.find((gearType) => gearType.slug === item.gearType?.slug)?.id ??
+    null
+  )
 }
 
 // Mobile's cut of web's gear closet (frontend/components/inventory/gear-closet.tsx):
@@ -60,6 +76,7 @@ function toItem(gear: GearCardData): Item {
 // at one, it does not own it.
 export default function GearScreen() {
   const [categories, setCategories] = useState<ItemCategory[]>([])
+  const [gearTypes, setGearTypes] = useState<GearType[]>([])
   const [refreshing, setRefreshing] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
 
@@ -92,6 +109,7 @@ export default function GearScreen() {
   const [addOpen, setAddOpen] = useState(false)
   const [name, setName] = useState("")
   const [categoryId, setCategoryId] = useState<string | null>(null)
+  const [newGearType, setNewGearType] = useState<GearType | null>(null)
   const [adding, setAdding] = useState(false)
 
   const reload = gearCache.reload
@@ -110,6 +128,10 @@ export default function GearScreen() {
     // Categories only label and group; a failure here must not fail the closet.
     void getItemCategories()
       .then(setCategories)
+      .catch(() => {})
+    // Types are only offered for changing gear, which needs a connection anyway.
+    void getGearTypes()
+      .then(setGearTypes)
       .catch(() => {})
   }, [load])
 
@@ -165,9 +187,15 @@ export default function GearScreen() {
     setAdding(true)
     setError(null)
     try {
-      await createItem({ name: name.trim(), categoryId })
+      // A type carries its own category, which the server files the item under.
+      await createItem({
+        name: name.trim(),
+        categoryId: newGearType ? null : categoryId,
+        gearTypeId: newGearType?.id ?? null,
+      })
       setName("")
       setCategoryId(null)
+      setNewGearType(null)
       setAddOpen(false)
       await load()
     } catch (err) {
@@ -186,6 +214,20 @@ export default function GearScreen() {
     setBusyId(item.id)
     try {
       await setDefaultPack(item.id, !item.defaultPack)
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update gear.")
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function changeGearType(item: Item, gearType: GearType | null) {
+    if (!item.id || isOffline) return
+    setBusyId(item.id)
+    setError(null)
+    try {
+      await setItemGearType(item.id, gearType?.id ?? null)
       await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update gear.")
@@ -298,7 +340,13 @@ export default function GearScreen() {
                 placeholder="What is it?"
                 testID="gear-name"
               />
-              {categories.length > 0 && (
+              <GearTypePicker
+                gearTypes={gearTypes}
+                value={newGearType?.id ?? null}
+                onChange={setNewGearType}
+                label="Gear type"
+              />
+              {categories.length > 0 && !newGearType && (
                 <Row className="flex-wrap gap-2">
                   {categories.map((category) => (
                     <Chip
@@ -314,7 +362,6 @@ export default function GearScreen() {
               )}
               <Row className="gap-2">
                 <Button
-                  variant="cta"
                   disabled={adding || isOffline}
                   onPress={() => void submitNewItem()}
                   testID="gear-add-submit"
@@ -364,9 +411,27 @@ export default function GearScreen() {
                 <Card key={item.id}>
                   <CardContent className="gap-2">
                     <Row className="justify-between gap-2">
-                      <Text className="flex-1 text-sm font-medium" numberOfLines={1}>
-                        {item.name}
-                      </Text>
+                      <Stack className="flex-1 gap-0.5">
+                        <Text className="text-sm font-medium" numberOfLines={1}>
+                          {item.name}
+                        </Text>
+                        {/* What it is (M44), which decides the requirement it can cover. Left
+                            out where the name already says it: "Spare paddle" is a Paddle. */}
+                        {!(item.gearType && nameSaysGearType(item.name, item.gearType.name)) && (
+                          <GearTypePicker
+                            inline
+                            gearTypes={gearTypes}
+                            value={chosenTypeId(item, gearTypes)}
+                            onChange={(gearType) => void changeGearType(item, gearType)}
+                            disabled={isOffline || busyId === item.id}
+                            label={
+                              item.gearType
+                                ? `Change the type of ${item.name}`
+                                : `Set the type of ${item.name}`
+                            }
+                          />
+                        )}
+                      </Stack>
                       <Button
                         variant="ghost"
                         size="icon-sm"
@@ -374,7 +439,7 @@ export default function GearScreen() {
                         disabled={isOffline}
                         onPress={() => confirmDelete(item)}
                         testID={`delete-${item.id}`}
-                        icon={<Trash2Icon size={14} color={lightTokens.destructive} />}
+                        icon={<Trash2Icon size={14} color={lightTokens.mutedForeground} />}
                       />
                     </Row>
 

@@ -42,6 +42,7 @@ from Models.point import Point                        # noqa: F401
 from Models.inventory import Inventory                # noqa: F401
 from Models.item import Item                          # noqa: F401
 from Models.item_category import ItemCategory         # noqa: F401
+from Models.gear_type import GearType                 # noqa: F401
 from Models.trip_requirement import TripRequirement   # noqa: F401
 from Models.requirement_contribution import RequirementContribution  # noqa: F401
 from Models.personal_packing_item import PersonalPackingItem  # noqa: F401

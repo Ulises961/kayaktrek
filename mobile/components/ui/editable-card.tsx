@@ -169,12 +169,11 @@ export function EditableCard({
             <Row className="flex-wrap items-center gap-2" testID={`${testID}-actions`}>
               {onDelete && deleteConfirmation && (
                 <Button
-                  variant="outline"
+                  variant="destructive-outline"
                   size="sm"
                   disabled={busy}
                   onPress={askToDelete}
                   icon={<TrashIcon size={14} color={lightTokens.destructive} />}
-                  textClassName="text-destructive"
                   testID={`${testID}-delete`}
                 >
                   {deleteLabel}

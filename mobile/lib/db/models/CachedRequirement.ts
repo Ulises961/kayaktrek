@@ -8,4 +8,7 @@ export class CachedRequirement extends Model {
   @field("name") name!: string
   @field("status") status!: string | null
   @field("category") category!: string | null
+  @field("gear_type_slug") gearTypeSlug!: string | null
+  @field("gear_type_name") gearTypeName!: string | null
+  @field("gear_type_nature") gearTypeNature!: string | null
 }

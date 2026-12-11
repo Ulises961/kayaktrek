@@ -1,15 +1,23 @@
-import { Stack as RouterStack, useLocalSearchParams } from "expo-router"
+import { Link, Stack as RouterStack, useLocalSearchParams } from "expo-router"
 import { PackageCheckIcon, PackageIcon } from "lucide-react-native"
 import { useEffect, useRef, useState } from "react"
 import { Alert, ScrollView } from "react-native"
 
+import type { GearType } from "@shared/dtos/gear-type"
 import type { Item } from "@shared/dtos/item"
 import type { ItemCategory } from "@shared/dtos/item-category"
 import type { TripRequirement } from "@shared/dtos/inventory"
 import type { PersonalPackingItem } from "@shared/dtos/personal-packing"
-import { bucketByCategory } from "@shared/inventory/format"
+import {
+  COVER_CAUTION,
+  coverCandidates,
+  coverCautions,
+  type CoverCaution,
+} from "@shared/inventory/cover"
+import { bucketByCategory, gearTypeNoun } from "@shared/inventory/format"
 import { palette } from "@shared/tokens"
 
+import { GearTypePicker } from "@mobile/components/inventory/gear-type-picker"
 import { Badge } from "@mobile/components/ui/badge"
 import { Button } from "@mobile/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@mobile/components/ui/card"
@@ -20,7 +28,7 @@ import { OfflineNotice } from "@mobile/components/ui/offline-notice"
 import { SectionLabel } from "@mobile/components/ui/section-label"
 import { Text } from "@mobile/components/ui/text"
 import { getSession } from "@mobile/lib/auth/session"
-import { loadGearCache, saveGearCache } from "@mobile/lib/db/gear-cache"
+import { type GearCardData, loadGearCache, saveGearCache } from "@mobile/lib/db/gear-cache"
 import { loadKitCache, saveKitCache } from "@mobile/lib/db/kit-cache"
 import { loadRequirementsCache, saveRequirementsCache } from "@mobile/lib/db/requirements-cache"
 import { CACHE_KEY } from "@mobile/lib/db/cache-freshness"
@@ -38,6 +46,7 @@ import { useQueuedChanges } from "@mobile/lib/network/queued-changes"
 import {
   addRequirement,
   contributeItem,
+  getGearTypes,
   getItemCategories,
   getMyItems,
   removeRequirement,
@@ -64,13 +73,21 @@ const INVENTORY_CHANGE_TABLES = [
 
 type Tab = "group" | "kit"
 
-// The fields this screen reads off a piece of gear. Both the live `Item` DTO and
-// gear-cache.ts's GearCardData satisfy it, so the render below doesn't branch on
-// source — same idiom as float-plan.tsx's CrewMemberView.
-type GearView = {
-  id?: string
-  name?: string | null
-  status?: string | null
+// Cached gear rebuilt into the `Item` shape the live fetch returns, so Cover's shared helper
+// (`@shared/inventory/cover`) reads both sources the same way.
+function cachedGearToItem(gear: GearCardData): Item {
+  return {
+    id: gear.id,
+    name: gear.name,
+    status: gear.status as Item["status"],
+    defaultPack: gear.defaultPack,
+    gearType: gear.gearType,
+  }
+}
+
+function cautionText(caution: CoverCaution, item: Item): string {
+  if (caution === COVER_CAUTION.ON_MY_KIT) return "It is on your own kit for this trip."
+  return `It is the only ${gearTypeNoun(item.gearType?.name ?? "item")} you own.`
 }
 
 // Sovereignty rule (M6b): you may remove only what you proposed, and act only on
@@ -90,6 +107,9 @@ export default function InventoryScreen() {
   // The ref is what the cache save reads, since it runs before the next render.
   const [categories, setCategories] = useState<ItemCategory[]>([])
   const categoriesRef = useRef<ItemCategory[]>([])
+  // What a new requirement can be (M44). Adding one needs a connection, so these are not cached.
+  const [gearTypes, setGearTypes] = useState<GearType[]>([])
+  const [newRequirementGearType, setNewRequirementGearType] = useState<GearType | null>(null)
   const [coveringId, setCoveringId] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
 
@@ -104,15 +124,17 @@ export default function InventoryScreen() {
   //
   const requirementsCache = useLiveCache<TripRequirement[]>({
     fetchLive: async () => {
-      const [session, trip, fetchedCategories] = await Promise.all([
+      const [session, trip, fetchedCategories, fetchedGearTypes] = await Promise.all([
         getSession(),
         getTrip(id),
         getItemCategories().catch(() => []),
+        getGearTypes().catch(() => []),
       ])
       setUserId(session?.userId ?? null)
       setInventoryId(trip.inventory?.id ?? null)
       categoriesRef.current = fetchedCategories
       setCategories(fetchedCategories)
+      setGearTypes(fetchedGearTypes)
       return trip.inventory?.requirements ?? []
     },
     loadCache: async () => {
@@ -125,6 +147,7 @@ export default function InventoryScreen() {
         name: r.name,
         status: r.status as never,
         category: r.category,
+        gearType: r.gearType,
       }))
     },
     saveCache: (reqs) => saveRequirementsCache(id, reqs, categoriesRef.current),
@@ -149,10 +172,10 @@ export default function InventoryScreen() {
   // offline state of its own, so a device with cached gear but no cached
   // requirements showed the gear with its actions still enabled — and tapping
   // one failed against the network.
-  const gearCache = useLiveCache<GearView[]>({
+  const gearCache = useLiveCache<Item[]>({
     fetchLive: () => getMyItems(),
-    loadCache: () => loadGearCache(),
-    saveCache: (items) => saveGearCache(items as Item[]),
+    loadCache: async () => (await loadGearCache()).map(cachedGearToItem),
+    saveCache: (items) => saveGearCache(items),
     isCacheEmpty: (items) => items.length === 0,
     cacheKey: CACHE_KEY.gear,
   })
@@ -229,13 +252,16 @@ export default function InventoryScreen() {
   async function handleAddRequirement() {
     if (!inventoryId || !newRequirementName.trim()) return
     try {
+      // A type carries its own category, which the server takes from it.
       const created = await addRequirement(inventoryId, {
         name: newRequirementName.trim(),
-        category: newRequirementCategory ?? undefined,
+        category: newRequirementGearType ? undefined : (newRequirementCategory ?? undefined),
+        gearTypeId: newRequirementGearType?.id,
       })
       requirementsCache.setData((prev) => [...(prev ?? []), created])
       setNewRequirementName("")
       setNewRequirementCategory(null)
+      setNewRequirementGearType(null)
     } catch (err) {
       requirementsCache.setError(err instanceof Error ? err.message : "Failed to add requirement.")
     }
@@ -279,7 +305,25 @@ export default function InventoryScreen() {
     void saveKitCache(id, next).catch(() => undefined)
   }
 
-  async function handleContribute(requirement: TripRequirement, item: GearView) {
+  // Lending the group something the paddler needs themselves asks first (M44): it is on their
+  // own kit for this trip, or it is their only one of its type.
+  function chooseCover(requirement: TripRequirement, item: Item) {
+    const cautions = coverCautions(item, myItems, myKitItemIds)
+    if (cautions.length === 0) {
+      void handleContribute(requirement, item)
+      return
+    }
+    Alert.alert(
+      `Lend your ${item.name} to the group?`,
+      cautions.map((caution) => cautionText(caution, item)).join("\n"),
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Bring it", onPress: () => void handleContribute(requirement, item) },
+      ],
+    )
+  }
+
+  async function handleContribute(requirement: TripRequirement, item: Item) {
     if (!requirement.id || !item.id) return
     if (isOffline) {
       await queueContribution(id, requirement.id, item.id)
@@ -361,7 +405,7 @@ export default function InventoryScreen() {
     ])
   }
 
-  async function handleAddPacking(item: GearView) {
+  async function handleAddPacking(item: Item) {
     if (!item.id) return
     if (isKitOffline || isGearOffline) {
       const entryId = await queuePackingAdd(id, item.id)
@@ -382,10 +426,25 @@ export default function InventoryScreen() {
     }
   }
 
-  const packedItemIds = new Set((packingItems ?? []).map((p) => p.item?.id).filter(Boolean))
-  const unpackedOwnedItems = myItems.filter(
-    (item) => item.status === "owned" && item.id && !packedItemIds.has(item.id),
+  const myKitItemIds = new Set(
+    (packingItems ?? []).map((p) => p.item?.id).filter((itemId): itemId is string => !!itemId),
   )
+  const unpackedOwnedItems = myItems.filter(
+    (item) => item.status === "owned" && item.id && !myKitItemIds.has(item.id),
+  )
+
+  // What can cover a requirement: the shared rule, less what is already queued to cover another
+  // one on this trip and not sent yet, which the server's record does not show.
+  function candidatesFor(requirement: TripRequirement): Item[] {
+    const queuedElsewhere = new Set(
+      queuedContributions
+        .filter((change) => change.entityId !== requirement.id)
+        .map((change) => change.payload.itemId as string),
+    )
+    return coverCandidates(requirement, myItems, requirements ?? [], userId ?? undefined).filter(
+      (item) => !(item.id && queuedElsewhere.has(item.id)),
+    )
+  }
 
   return (
     <Screen edges={["bottom"]}>
@@ -427,7 +486,16 @@ export default function InventoryScreen() {
               Add
             </Button>
           </Row>
-          {categories.length > 0 && (
+          <GearTypePicker
+            gearTypes={gearTypes}
+            value={newRequirementGearType?.id ?? null}
+            onChange={setNewRequirementGearType}
+            shareableOnly
+            disabled={isOffline}
+            label="Requirement type"
+          />
+          {/* A type carries its own category, so the category choice is only for an untyped one. */}
+          {categories.length > 0 && !newRequirementGearType && (
             <Row className="flex-wrap gap-2">
               {categories.map((category) => (
                 <Chip
@@ -461,6 +529,7 @@ export default function InventoryScreen() {
               const queuedContribution = queuedContributions.find(
                 (change) => change.entityId === requirement.id,
               )
+              const candidates = candidatesFor(requirement)
               return (
                 <Card key={requirement.id}>
                   <CardHeader>
@@ -494,7 +563,7 @@ export default function InventoryScreen() {
                       {requirement.proposedBy?.user?.id === userId && (
                         <Button
                           size="sm"
-                          variant="outline"
+                          variant="destructive-outline"
                           disabled={busyId === requirement.id || isOffline}
                           onPress={() => confirmRemoveRequirement(requirement)}
                         >
@@ -527,7 +596,16 @@ export default function InventoryScreen() {
                         >
                           Withdraw
                         </Button>
-                      ) : (
+                      ) : candidates.length === 1 ? (
+                        // One item can fill it: one tap.
+                        <Button
+                          size="sm"
+                          disabled={busyId === requirement.id}
+                          onPress={() => chooseCover(requirement, candidates[0])}
+                        >
+                          {`Bring my ${candidates[0].name}`}
+                        </Button>
+                      ) : candidates.length > 1 ? (
                         <Button
                           size="sm"
                           disabled={busyId === requirement.id}
@@ -537,26 +615,33 @@ export default function InventoryScreen() {
                         >
                           Cover
                         </Button>
+                      ) : (
+                        <Stack className="flex-1 gap-1">
+                          <Text className="text-sm text-muted-foreground">
+                            {requirement.gearType
+                              ? `You have no ${gearTypeNoun(requirement.gearType.name)} to bring.`
+                              : "You have no owned gear to bring."}
+                          </Text>
+                          <Link href="/gear" asChild>
+                            <Button size="sm" variant="outline" className="self-start">
+                              Add one in Gear
+                            </Button>
+                          </Link>
+                        </Stack>
                       )}
                     </Row>
-                    {coveringId === requirement.id && (
+                    {coveringId === requirement.id && candidates.length > 1 && (
                       <Stack className="gap-1 pt-1">
-                        {myItems.length === 0 ? (
-                          <Text className="text-sm text-muted-foreground">
-                            No owned gear to contribute yet.
-                          </Text>
-                        ) : (
-                          myItems.map((item) => (
-                            <Button
-                              key={item.id}
-                              size="sm"
-                              variant="outline"
-                              onPress={() => void handleContribute(requirement, item)}
-                            >
-                              {item.name}
-                            </Button>
-                          ))
-                        )}
+                        {candidates.map((item) => (
+                          <Button
+                            key={item.id}
+                            size="sm"
+                            variant="outline"
+                            onPress={() => chooseCover(requirement, item)}
+                          >
+                            {item.name}
+                          </Button>
+                        ))}
                       </Stack>
                     )}
                   </CardContent>
@@ -604,7 +689,7 @@ export default function InventoryScreen() {
                 <Row className="gap-2">
                   <Button
                     size="sm"
-                    variant="outline"
+                    variant="destructive-outline"
                     disabled={busyId === entry.id}
                     onPress={() => confirmRemovePacking(entry)}
                   >

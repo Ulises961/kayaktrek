@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { GearTypeSchema } from "./gear-type"
 import { ItemStatusSchema } from "./item"
 
 // Shallow user embedded on a member. Defined locally rather than importing
@@ -17,11 +18,12 @@ export const RequirementMemberSchema = z.object({
 })
 export type RequirementMember = z.infer<typeof RequirementMemberSchema>
 
-// The shallow item embedded on a contribution (backend dumps id, name, status).
+// The shallow item embedded on a contribution (backend dumps id, name, status, gear type).
 export const ContributionItemSchema = z.object({
   id: z.uuidv7().optional(),
   name: z.string().nullish(),
   status: ItemStatusSchema.nullish(),
+  gearType: GearTypeSchema.nullish(),
 })
 
 // One member bringing one of their owned items to cover a requirement slot.
@@ -46,6 +48,9 @@ export const TripRequirementSchema = z.object({
   name: z.string(),
   category: z.string().nullish(),
   catalogItemId: z.uuidv7().nullish(),
+  // The kind of gear that covers it (M44): always shareable; null on a requirement any
+  // shareable item may cover. Written as `gearTypeId`.
+  gearType: GearTypeSchema.nullish(),
   proposedBy: RequirementMemberSchema.nullish(),
   contributions: z.array(RequirementContributionSchema).nullish(),
   status: RequirementStatusSchema.nullish(),

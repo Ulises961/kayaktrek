@@ -6,6 +6,7 @@ import type { ItemCategory } from "@shared/dtos/item-category"
 import { bucketByCategory } from "@shared/inventory/format"
 
 import { CACHE_KEY, markCacheFresh } from "./cache-freshness"
+import { type CachedGearType, gearTypeColumns, gearTypeFromColumns } from "./cached-gear-type"
 import { database as productionDatabase } from "./database"
 import { CachedRequirement } from "./models"
 
@@ -20,6 +21,8 @@ export type RequirementCardData = {
   status: string | null
   /** The heading's name — see `headingsById` — or null for an uncategorised requirement. */
   category: string | null
+  /** The kind of gear that covers it (M44), so Cover offers only matching gear offline. */
+  gearType: CachedGearType | null
 }
 
 function toRequirementCardData(
@@ -32,6 +35,13 @@ function toRequirementCardData(
     name: requirement.name,
     status: requirement.status ?? null,
     category: headings.get(id) ?? null,
+    gearType: requirement.gearType
+      ? {
+          slug: requirement.gearType.slug,
+          name: requirement.gearType.name,
+          nature: requirement.gearType.nature,
+        }
+      : null,
   }
 }
 
@@ -74,6 +84,7 @@ export async function saveRequirementsCache(
             name: card.name,
             status: card.status,
             category: card.category,
+            ...gearTypeColumns(card.gearType),
           })
         }),
     )
@@ -92,5 +103,6 @@ export async function loadRequirementsCache(
     name: row.name,
     status: row.status,
     category: row.category ?? null,
+    gearType: gearTypeFromColumns(row.gearTypeSlug, row.gearTypeName, row.gearTypeNature),
   }))
 }

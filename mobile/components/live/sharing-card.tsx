@@ -21,7 +21,7 @@ export function SharingCard({ tripId }: { tripId: string }) {
           <Text className="text-base">{describeStatus(status, now)}</Text>
           {error && <Text className="text-sm text-destructive">{error}</Text>}
         </Stack>
-        <Button variant={idle ? "cta" : "outline"} onPress={idle ? start : stop}>
+        <Button variant={idle ? "live" : "outline"} onPress={idle ? start : stop}>
           {idle ? "Start sharing" : "Stop sharing"}
         </Button>
       </CardContent>

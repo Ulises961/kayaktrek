@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { UserPlusIcon, ClockIcon, CheckIcon, UsersIcon, BanIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { destructiveEchoClass } from "@/components/common/button-roles"
 import { getRelationship, requestConnection, acceptConnection } from "@/lib/connections/actions"
 import { blockPaddler } from "@/lib/blocks/actions"
 import type { Relationship } from "@/lib/dtos/connection"
@@ -84,6 +85,7 @@ export function ProfileRelationshipControls({ username }: ProfileRelationshipCon
         <Button
           size="sm"
           variant="outline"
+          className={destructiveEchoClass}
           disabled={pending}
           onClick={() => run(() => blockPaddler({ username }))}
         >
