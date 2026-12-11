@@ -195,6 +195,8 @@ def add_requirement(id: str) -> ResponseReturnValue:
           content:
             application/json:
               schema: TripRequirementSchema
+        400:
+          description: The gear type is unknown, or personal (a group requirement needs a shareable one)
         404:
           description: Inventory not found
     """
@@ -203,6 +205,8 @@ def add_requirement(id: str) -> ResponseReturnValue:
         return jsonify(TripRequirementSchema().dump(req)), HTTPStatus.CREATED
     except NoResultFound:
         abort(HTTPStatus.NOT_FOUND, description=f"Inventory {id} not found")
+    except ValueError as e:
+        abort(HTTPStatus.BAD_REQUEST, description=str(e))
 
 
 @inventory_api.route("/<string:id>/requirements/<string:req_id>", methods=["DELETE"])

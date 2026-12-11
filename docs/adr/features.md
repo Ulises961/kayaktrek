@@ -505,6 +505,33 @@ personal-gear model.) `user_id` is stamped from the auth context in `ItemSchema`
 
 This supersedes the M6 plan's "items live in inventory" framing; the plan was updated to match.
 
+### Gear types — what may cover a requirement (M44)
+
+Matching a requirement to an item by name or category let any owned item cover any slot: a tow
+line could cover "Spare paddle", and the picker listed the whole closet. A **`GearType`** says
+what a piece of gear *is*, and its **nature** says whether it can serve the group:
+
+- **`shareable`** — gear one paddler can bring for everyone (tow line, VHF, first aid kit, tent,
+  stove, paddle, head torch, dry bags, water, sun cream). Only a shareable type can be a group
+  requirement.
+- **`personal`** — gear each paddler brings for themselves (PFD, spray deck, drysuit, clothing,
+  medication, sleeping mat, documents, phone). It never covers a group requirement; each member's
+  "My kit" list is where it is tracked.
+
+`Item`, `TripRequirement` and `CatalogItem` carry a nullable `gear_type_id`. The server enforces,
+for the online endpoint and the offline mutation queue alike: personal gear never covers a
+requirement; a typed requirement takes only an item of its type; one item covers one requirement
+per trip. Setting a type also sets the row's category from the type. Rows from before M44 are
+typed by the migration when their name is exactly a default's; anything else stays untyped, and
+an untyped item still covers an untyped requirement, so nothing existing stops working.
+
+Types are **user-creatable**: a paddler picks an existing type or names a new one with its nature.
+A name that matches an existing type (same slug, or the same name in another case) returns that
+type unchanged, so two people typing one thing get one type and nobody can flip another's
+nature. Whether a shareable item is the contributor's only one, or is already on their own kit
+for the trip, is a **client confirmation**, not a server rule: the paddler is the one who knows
+whether they can spare it.
+
 ## Community safety data — what the app will NOT crowdsource (M7)
 
 When M7 ("Logs, Profile & Community") was scoped (2026-06-22), two features that earlier ADRs had
@@ -596,3 +623,4 @@ milestone, since the position/content boundary drawn here is what defines "leak.
 | Diamond position/content split (M27): the bare position of a tidal or wind diamond is shared cross-trip/cross-user as an unlabeled pin ("something is known here"); annotation content (rate/direction/hourly table, or a wind diamond's name/notes) stays trip-private. Explicit, recorded revision of the "Community tidal-stream diamonds — DROPPED" line above — the no-vouching-for-a-value principle is preserved, only bare geometry is shared. New `WindDiamond` entity: itinerary-scoped only (never atlas-seeded), no rate/direction/intensity field, a static hazard reminder not a forecast. Also closes a pre-existing, unauthenticated full-content leak on `GET /tidal-station/nearby`. | M7 (Community safety data) | 2026-09-08 | New `WindDiamond` model, `hazard_diamond_resource.py` `GET /hazard-diamond/nearby`, `TidalStationPositionSchema`, `/tidal-station/nearby` auth+redaction fix. Plan: the M27 plan |
 | Weather-fetch task split into a once-daily broad sweep (10-day confidence horizon, now `Trip.state`-gated for the first time) plus a 6h narrow sweep for `happening`/imminent trips; trips untouched for 7 days pause, resuming on next view. Corrects §1's "6h TTL"/single-fetch framing, which described the OpenMeteo result cache and the original M5 trigger, not the beat sweep this task became. Also: move off Open-Meteo's free tier before the premium weather-refresh entitlement is ever opened — free tier is non-commercial-use only regardless of volume. Horizon gate implemented as an overridable entitlement stub (`has_extended_forecast_access`, closed by default), same pattern as the existing `has_weather_refresh_access` — sets up, but does not build, a possible Windy-style extended-forecast premium tier (the product roadmap). | corrects this doc's §1 narrative; `sync-protocol-spec.md` §6 (cadence only, models/endpoints unchanged) | 2026-09-15 | §1a. `Services/premium_entitlement_service.py`, `Tasks/weather_beat_task.py`. Plan: the M32 plan |
 | Weather sweep spacing corrected after the first M32 implementation: the daily and 6h sweeps partition the due days instead of both fetching happening/imminent days; the 6h sweep is bound by the same 10-day horizon (it previously fetched a long happening trip's days past it, four times a day); both run on `crontab` times, because interval entries restart their countdown whenever beat restarts and a 24h one never fired on a box deployed more than daily; per-day forecast cache TTL is 1h, since a 6h TTL made every 6h sweep read the previous sweep's cached result; a `NULL` `last_accessed_at` now counts as dormant, with new trips stamped on creation and existing rows backfilled from their last edit, since treating `NULL` as active kept every trip unopened since the migration fetched indefinitely. | refines §1a items 3–4; `Api/celery_app.py` beat schedule | 2026-09-16 | §1a. `Tasks/weather_beat_task.py`, `Api/celery_app.py`, `Services/open_meteo_service.py`, `Models/trip.py`, migration `92fbca47995b`. Plan: the M32 plan |
+| Gear types with a `personal \| shareable` nature decide what may cover a group requirement: personal gear never does, a typed requirement takes only its own type, one item covers one requirement per trip, enforced for online and offline contributions. Types are user-creatable with find-or-create by slug or name, so an existing type's nature cannot be changed by re-creating it. "Is this your only one / is it on your own kit?" is a client confirmation, not a server rule. Existing rows typed only when named exactly as a default. | M6 / M6b | 2026-12-09 | Inventory & Gear "Gear types". `Models/gear_type.py`, `Services/gear_type_service.py`, `Resources/gear_type_resource.py`, migration `c3a7e91d4b20`. Plan: the M44 plan |

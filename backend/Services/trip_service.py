@@ -24,6 +24,7 @@ from Services.Utils.timezone_utils import resolve_timezone
 from Services.Utils.trip_dates import clear_day_dates_left_outside
 from Api.seed import DEFAULT_TRIP_REQUIREMENTS, seed_member_packing
 from Services.catalog_item_service import CatalogItemService
+from Services.gear_type_service import GearTypeService
 from Services.itinerary_service import ItineraryService
 from Models.user import User
 from Models.travel_document import TravelDocument
@@ -274,15 +275,18 @@ class TripService:
                         inventory_id=inventory.id,
                         name=catalog_item.name,
                         category=catalog_item.category.slug if catalog_item.category else None,
+                        gear_type_id=catalog_item.gear_type_id,
                         proposed_by_member_id=membership.id,
                         catalog_item_id=catalog_item.id,
                     ))
             else:
+                gear_type_ids = GearTypeService.ids_by_slug()
                 for spec in DEFAULT_TRIP_REQUIREMENTS:
                     db.session.add(TripRequirement(
                         inventory_id=inventory.id,
                         name=spec["name"],
                         category=spec["category"],
+                        gear_type_id=gear_type_ids.get(spec["gear_type"]) if spec["gear_type"] else None,
                         proposed_by_member_id=membership.id,
                     ))
             # Seed the leader's private packing list from their default kit.

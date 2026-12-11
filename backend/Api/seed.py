@@ -1,9 +1,13 @@
 """
 Seed helpers — idempotent inserts run once at app startup.
 """
+from typing import Optional, TypedDict
+
+from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from Api.database import db
+from Models.gear_type import GearNatureType, GearType
 from Models.item_category import ItemCategory
 from Models.item import Item, ItemStatusType
 from Models.personal_packing_item import PersonalPackingItem
@@ -21,79 +25,158 @@ DEFAULT_CATEGORIES = [
     {"slug": "food",       "name": "Food"},
 ]
 
+# Gear types (M44): what a piece of gear is, so a group requirement is covered only by gear of
+# its kind. `nature` is whether that kind can ever be lent to the group: shareable gear covers
+# requirements, personal gear stays on its owner's own kit. Categories reference
+# DEFAULT_CATEGORIES slugs above. Users add their own types; these are the starting set.
+DEFAULT_GEAR_TYPES = [
+    # Shareable
+    {"slug": "tow_line",          "name": "Tow line",                    "category": "gear",      "nature": "shareable"},
+    {"slug": "emergency_shelter", "name": "Emergency shelter",           "category": "gear",      "nature": "shareable"},
+    {"slug": "vhf_radio",         "name": "VHF radio",                   "category": "gear",      "nature": "shareable"},
+    {"slug": "plb",               "name": "PLB / EPIRB",                 "category": "gear",      "nature": "shareable"},
+    {"slug": "flares",            "name": "Flares / signalling",         "category": "gear",      "nature": "shareable"},
+    {"slug": "chart",             "name": "Chart + waterproof case",     "category": "gear",      "nature": "shareable"},
+    {"slug": "paddle",            "name": "Paddle",                      "category": "gear",      "nature": "shareable"},
+    {"slug": "head_torch",        "name": "Head torch",                  "category": "gear",      "nature": "shareable"},
+    {"slug": "dry_bag",           "name": "Dry bag",                     "category": "gear",      "nature": "shareable"},
+    {"slug": "bilge_pump",        "name": "Bilge pump",                  "category": "gear",      "nature": "shareable"},
+    {"slug": "paddle_float",      "name": "Paddle float",                "category": "gear",      "nature": "shareable"},
+    {"slug": "compass",           "name": "Compass",                     "category": "gear",      "nature": "shareable"},
+    {"slug": "first_aid_kit",     "name": "First aid kit",               "category": "first_aid", "nature": "shareable"},
+    {"slug": "sun_cream",         "name": "Sun cream",                   "category": "first_aid", "nature": "shareable"},
+    {"slug": "repair_kit",        "name": "Repair kit",                  "category": "repair",    "nature": "shareable"},
+    {"slug": "tent",              "name": "Tent / tarp",                 "category": "camping",   "nature": "shareable"},
+    {"slug": "stove",             "name": "Stove + fuel",                "category": "camping",   "nature": "shareable"},
+    {"slug": "cook_pot",          "name": "Cook pot / mess kit",         "category": "camping",   "nature": "shareable"},
+    {"slug": "water_filter",      "name": "Water filter / purification", "category": "camping",   "nature": "shareable"},
+    {"slug": "trowel",            "name": "Trowel",                      "category": "camping",   "nature": "shareable"},
+    {"slug": "sleeping_bag",      "name": "Sleeping bag",                "category": "camping",   "nature": "shareable"},
+    {"slug": "hat",               "name": "Hat",                         "category": "clothing",  "nature": "shareable"},
+    {"slug": "water",             "name": "Water",                       "category": "food",      "nature": "shareable"},
+    {"slug": "water_container",   "name": "Water bottle / bladder",      "category": "food",      "nature": "shareable"},
+    {"slug": "food",              "name": "Food",                        "category": "food",      "nature": "shareable"},
+    # Personal
+    {"slug": "pfd",               "name": "PFD (buoyancy aid)",          "category": "gear",      "nature": "personal"},
+    {"slug": "spray_deck",        "name": "Spray deck",                  "category": "gear",      "nature": "personal"},
+    {"slug": "helmet",            "name": "Helmet",                      "category": "gear",      "nature": "personal"},
+    {"slug": "whistle",           "name": "Whistle",                     "category": "gear",      "nature": "personal"},
+    {"slug": "rescue_knife",      "name": "Rescue knife",                "category": "gear",      "nature": "personal"},
+    {"slug": "sponge",            "name": "Sponge",                      "category": "gear",      "nature": "personal"},
+    {"slug": "drysuit",           "name": "Drysuit / wetsuit",           "category": "clothing",  "nature": "personal"},
+    {"slug": "paddle_jacket",     "name": "Paddle jacket (cag)",         "category": "clothing",  "nature": "personal"},
+    {"slug": "gloves",            "name": "Pogies / gloves",             "category": "clothing",  "nature": "personal"},
+    {"slug": "boots",             "name": "Wetsuit boots",               "category": "clothing",  "nature": "personal"},
+    {"slug": "base_layer",        "name": "Thermal base layer",          "category": "clothing",  "nature": "personal"},
+    {"slug": "mid_layer",         "name": "Fleece / mid layer",          "category": "clothing",  "nature": "personal"},
+    {"slug": "insulated_jacket",  "name": "Insulated jacket",            "category": "clothing",  "nature": "personal"},
+    {"slug": "waterproof_shell",  "name": "Waterproof shell",            "category": "clothing",  "nature": "personal"},
+    {"slug": "neck_gaiter",       "name": "Buff / neck gaiter",          "category": "clothing",  "nature": "personal"},
+    {"slug": "socks",             "name": "Socks",                       "category": "clothing",  "nature": "personal"},
+    {"slug": "underwear",         "name": "Underwear",                   "category": "clothing",  "nature": "personal"},
+    {"slug": "camp_shoes",        "name": "Camp shoes",                  "category": "clothing",  "nature": "personal"},
+    {"slug": "trousers",          "name": "Trousers",                    "category": "clothing",  "nature": "personal"},
+    {"slug": "dry_change",        "name": "Full dry change",             "category": "clothing",  "nature": "personal"},
+    {"slug": "medication",        "name": "Personal medication",         "category": "first_aid", "nature": "personal"},
+    {"slug": "lip_balm",          "name": "Lip balm",                    "category": "first_aid", "nature": "personal"},
+    {"slug": "sleeping_mat",      "name": "Sleeping mat",                "category": "camping",   "nature": "personal"},
+    {"slug": "mug",               "name": "Mug + utensils",              "category": "camping",   "nature": "personal"},
+    {"slug": "documents",         "name": "ID / documents",              "category": "travel",    "nature": "personal"},
+    {"slug": "car_keys",          "name": "Car keys",                    "category": "travel",    "nature": "personal"},
+    {"slug": "cash",              "name": "Cash / card",                 "category": "travel",    "nature": "personal"},
+    {"slug": "phone",             "name": "Phone + power bank",          "category": "generic",   "nature": "personal"},
+    {"slug": "sunglasses",        "name": "Sunglasses",                  "category": "generic",   "nature": "personal"},
+]
+
+
+class RequirementSpec(TypedDict):
+    name: str
+    category: str
+    gear_type: Optional[str]
+
+
+class KitItemSpec(TypedDict):
+    name: str
+    category: str
+    gear_type: str
+
+
 # Default SHARED trip requirements — the group's collective kit, seeded leader-owned
 # into every new trip's inventory at creation so the gear checklist never starts
 # empty. One member brings each. The private per-paddler kit is DEFAULT_PERSONAL_KIT,
-# seeded per member. Categories reference DEFAULT_CATEGORIES slugs above.
-DEFAULT_TRIP_REQUIREMENTS = [
-    {"name": "Spare paddle (split)",        "category": "gear"},
-    {"name": "Group tow line",              "category": "gear"},
-    {"name": "Chart + waterproof case",     "category": "gear"},
-    {"name": "VHF radio",                   "category": "gear"},
-    {"name": "PLB / EPIRB",                 "category": "gear"},
-    {"name": "Flares / signalling mirror",  "category": "gear"},
-    {"name": "Group emergency shelter",     "category": "gear"},
-    {"name": "Group first aid kit",         "category": "first_aid"},
-    {"name": "Repair kit",                  "category": "repair"},
-    {"name": "Tent / tarp",                 "category": "camping"},
-    {"name": "Stove + fuel",                "category": "camping"},
-    {"name": "Cook pot / mess kit",         "category": "camping"},
-    {"name": "Group extra water",           "category": "camping"},
-    {"name": "Group food",                  "category": "camping"},
-    {"name": "Water filter / purification", "category": "camping"},
-    {"name": "Trowel",                      "category": "camping"},
-    {"name": "Permits / licences",          "category": "travel"},
+# seeded per member. Categories reference DEFAULT_CATEGORIES slugs above; gear types
+# reference DEFAULT_GEAR_TYPES, and a permit, being a document rather than gear, has none.
+DEFAULT_TRIP_REQUIREMENTS: list[RequirementSpec] = [
+    {"name": "Spare paddle (split)",        "category": "gear",      "gear_type": "paddle"},
+    {"name": "Group tow line",              "category": "gear",      "gear_type": "tow_line"},
+    {"name": "Chart + waterproof case",     "category": "gear",      "gear_type": "chart"},
+    {"name": "VHF radio",                   "category": "gear",      "gear_type": "vhf_radio"},
+    {"name": "PLB / EPIRB",                 "category": "gear",      "gear_type": "plb"},
+    {"name": "Flares / signalling mirror",  "category": "gear",      "gear_type": "flares"},
+    {"name": "Group emergency shelter",     "category": "gear",      "gear_type": "emergency_shelter"},
+    {"name": "Group first aid kit",         "category": "first_aid", "gear_type": "first_aid_kit"},
+    {"name": "Repair kit",                  "category": "repair",    "gear_type": "repair_kit"},
+    {"name": "Tent / tarp",                 "category": "camping",   "gear_type": "tent"},
+    {"name": "Stove + fuel",                "category": "camping",   "gear_type": "stove"},
+    {"name": "Cook pot / mess kit",         "category": "camping",   "gear_type": "cook_pot"},
+    {"name": "Group extra water",           "category": "camping",   "gear_type": "water"},
+    {"name": "Group food",                  "category": "camping",   "gear_type": "food"},
+    {"name": "Water filter / purification", "category": "camping",   "gear_type": "water_filter"},
+    {"name": "Trowel",                      "category": "camping",   "gear_type": "trowel"},
+    {"name": "Permits / licences",          "category": "travel",    "gear_type": None},
 ]
 
 
 # Default PRIVATE personal kit — each paddler's own gear, seeded onto their
 # private packing list when they join a trip (leader at trip creation, crew on
-# invitation-accept). Never lent to the group; the shared group set lives in
-# DEFAULT_TRIP_REQUIREMENTS. Categories reference DEFAULT_CATEGORIES slugs above.
-DEFAULT_PERSONAL_KIT = [
-    {"name": "PFD (buoyancy aid)",      "category": "gear"},
-    {"name": "Paddle",                  "category": "gear"},
-    {"name": "Spray deck",              "category": "gear"},
-    {"name": "Helmet",                  "category": "gear"},
-    {"name": "Bilge pump",              "category": "gear"},
-    {"name": "Paddle float",            "category": "gear"},
-    {"name": "Deck compass",            "category": "gear"},
-    {"name": "Whistle",                 "category": "gear"},
-    {"name": "Rescue knife",            "category": "gear"},
-    {"name": "Head torch + batteries",  "category": "gear"},
-    {"name": "Dry bags",                "category": "gear"},
-    {"name": "Sponge",                  "category": "gear"},
-    {"name": "Drysuit / wetsuit",       "category": "clothing"},
-    {"name": "Paddle jacket (cag)",     "category": "clothing"},
-    {"name": "Pogies / gloves",         "category": "clothing"},
-    {"name": "Wetsuit boots",           "category": "clothing"},
-    {"name": "Thermal base layers",     "category": "clothing"},
-    {"name": "Fleece / mid layer",      "category": "clothing"},
-    {"name": "Insulated jacket",        "category": "clothing"},
-    {"name": "Waterproof shell",        "category": "clothing"},
-    {"name": "Warm hat",                "category": "clothing"},
-    {"name": "Sun hat",                 "category": "clothing"},
-    {"name": "Buff / neck gaiter",      "category": "clothing"},
-    {"name": "Spare wool socks",        "category": "clothing"},
-    {"name": "Spare underwear",         "category": "clothing"},
-    {"name": "Camp shoes",              "category": "clothing"},
-    {"name": "Quick-dry trousers",      "category": "clothing"},
-    {"name": "Full dry change",         "category": "clothing"},
-    {"name": "Personal medication",     "category": "first_aid"},
-    {"name": "Sun cream",               "category": "first_aid"},
-    {"name": "Lip balm",                "category": "first_aid"},
-    {"name": "Sleeping bag",            "category": "camping"},
-    {"name": "Sleeping mat",            "category": "camping"},
-    {"name": "Mug + utensils",          "category": "camping"},
-    {"name": "Drinking water",          "category": "food"},
-    {"name": "Water bottles / bladder", "category": "food"},
-    {"name": "Daily meals",             "category": "food"},
-    {"name": "Snacks",                  "category": "food"},
-    {"name": "ID / documents",          "category": "travel"},
-    {"name": "Car keys",                "category": "travel"},
-    {"name": "Cash / card",             "category": "travel"},
-    {"name": "Phone + power bank",      "category": "generic"},
-    {"name": "Sunglasses",              "category": "generic"},
+# invitation-accept). The shared group set lives in DEFAULT_TRIP_REQUIREMENTS. An item
+# here of a shareable type (the paddle) can still cover a group requirement; the client
+# asks first, since it is the one the paddler packed for themselves. Categories
+# reference DEFAULT_CATEGORIES slugs above; gear types reference DEFAULT_GEAR_TYPES.
+DEFAULT_PERSONAL_KIT: list[KitItemSpec] = [
+    {"name": "PFD (buoyancy aid)",      "category": "gear",      "gear_type": "pfd"},
+    {"name": "Paddle",                  "category": "gear",      "gear_type": "paddle"},
+    {"name": "Spray deck",              "category": "gear",      "gear_type": "spray_deck"},
+    {"name": "Helmet",                  "category": "gear",      "gear_type": "helmet"},
+    {"name": "Bilge pump",              "category": "gear",      "gear_type": "bilge_pump"},
+    {"name": "Paddle float",            "category": "gear",      "gear_type": "paddle_float"},
+    {"name": "Deck compass",            "category": "gear",      "gear_type": "compass"},
+    {"name": "Whistle",                 "category": "gear",      "gear_type": "whistle"},
+    {"name": "Rescue knife",            "category": "gear",      "gear_type": "rescue_knife"},
+    {"name": "Head torch + batteries",  "category": "gear",      "gear_type": "head_torch"},
+    {"name": "Dry bags",                "category": "gear",      "gear_type": "dry_bag"},
+    {"name": "Sponge",                  "category": "gear",      "gear_type": "sponge"},
+    {"name": "Drysuit / wetsuit",       "category": "clothing",  "gear_type": "drysuit"},
+    {"name": "Paddle jacket (cag)",     "category": "clothing",  "gear_type": "paddle_jacket"},
+    {"name": "Pogies / gloves",         "category": "clothing",  "gear_type": "gloves"},
+    {"name": "Wetsuit boots",           "category": "clothing",  "gear_type": "boots"},
+    {"name": "Thermal base layers",     "category": "clothing",  "gear_type": "base_layer"},
+    {"name": "Fleece / mid layer",      "category": "clothing",  "gear_type": "mid_layer"},
+    {"name": "Insulated jacket",        "category": "clothing",  "gear_type": "insulated_jacket"},
+    {"name": "Waterproof shell",        "category": "clothing",  "gear_type": "waterproof_shell"},
+    {"name": "Warm hat",                "category": "clothing",  "gear_type": "hat"},
+    {"name": "Sun hat",                 "category": "clothing",  "gear_type": "hat"},
+    {"name": "Buff / neck gaiter",      "category": "clothing",  "gear_type": "neck_gaiter"},
+    {"name": "Spare wool socks",        "category": "clothing",  "gear_type": "socks"},
+    {"name": "Spare underwear",         "category": "clothing",  "gear_type": "underwear"},
+    {"name": "Camp shoes",              "category": "clothing",  "gear_type": "camp_shoes"},
+    {"name": "Quick-dry trousers",      "category": "clothing",  "gear_type": "trousers"},
+    {"name": "Full dry change",         "category": "clothing",  "gear_type": "dry_change"},
+    {"name": "Personal medication",     "category": "first_aid", "gear_type": "medication"},
+    {"name": "Sun cream",               "category": "first_aid", "gear_type": "sun_cream"},
+    {"name": "Lip balm",                "category": "first_aid", "gear_type": "lip_balm"},
+    {"name": "Sleeping bag",            "category": "camping",   "gear_type": "sleeping_bag"},
+    {"name": "Sleeping mat",            "category": "camping",   "gear_type": "sleeping_mat"},
+    {"name": "Mug + utensils",          "category": "camping",   "gear_type": "mug"},
+    {"name": "Drinking water",          "category": "food",      "gear_type": "water"},
+    {"name": "Water bottles / bladder", "category": "food",      "gear_type": "water_container"},
+    {"name": "Daily meals",             "category": "food",      "gear_type": "food"},
+    {"name": "Snacks",                  "category": "food",      "gear_type": "food"},
+    {"name": "ID / documents",          "category": "travel",    "gear_type": "documents"},
+    {"name": "Car keys",                "category": "travel",    "gear_type": "car_keys"},
+    {"name": "Cash / card",             "category": "travel",    "gear_type": "cash"},
+    {"name": "Phone + power bank",      "category": "generic",   "gear_type": "phone"},
+    {"name": "Sunglasses",              "category": "generic",   "gear_type": "sunglasses"},
 ]
 
 # Map-place categories (the kinds a paddler can drop). `icon` is a kebab-case Lucide
@@ -152,6 +235,33 @@ def seed_item_categories() -> None:
     db.session.commit()
 
 
+def seed_gear_types() -> None:
+    """Insert the default gear types if they don't already exist.
+
+    Runs after seed_item_categories, whose slugs it resolves. Atomic upsert, concurrency-safe
+    across simultaneous container startups (see seed_item_categories). A type a deployment
+    already holds keeps its name and nature; only a missing category is filled in, which is
+    what a type inserted by the M44 migration before its category was seeded lacks.
+    """
+    category_ids = {category.slug: category.id for category in db.session.query(ItemCategory).all()}
+    rows = [
+        {
+            "slug": spec["slug"],
+            "name": spec["name"],
+            "category_id": category_ids.get(spec["category"]),
+            "nature": GearNatureType(spec["nature"]),
+        }
+        for spec in DEFAULT_GEAR_TYPES
+    ]
+    stmt = pg_insert(GearType).values(rows)
+    stmt = stmt.on_conflict_do_update(
+        index_elements=["slug"],
+        set_={"category_id": func.coalesce(GearType.category_id, stmt.excluded.category_id)},
+    )
+    db.session.execute(stmt)
+    db.session.commit()
+
+
 def seed_member_packing(member: TripMember) -> None:
     """Seed a trip member's private packing list from the default personal kit.
 
@@ -168,6 +278,7 @@ def seed_member_packing(member: TripMember) -> None:
     """
     user_id = member.user_id
     category_ids = {c.slug: c.id for c in db.session.query(ItemCategory).all()}
+    gear_type_ids = {gear_type.slug: gear_type.id for gear_type in db.session.query(GearType).all()}
     closet = {
         item.name: item
         for item in db.session.query(Item).filter_by(user_id=user_id).all()
@@ -179,6 +290,7 @@ def seed_member_packing(member: TripMember) -> None:
             item = Item(
                 name=spec["name"],
                 category_id=category_ids.get(spec["category"]),
+                gear_type_id=gear_type_ids.get(spec["gear_type"]),
                 user_id=user_id,
                 status=ItemStatusType.SUGGESTED,
                 default_pack=True,

@@ -10,6 +10,7 @@ from Models.item import Item, ItemStatusType
 from Schemas.item_schema import ItemSchema
 from Api.database import db
 from Schemas.base_schema import camelcase
+from Services.gear_type_service import GearTypeService
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +74,8 @@ class ItemService:
         """
         logger.info("Creating new item")
         item = cast(Item, ItemSchema().load(item_data))
+        if item.gear_type_id is not None:
+            ItemService._apply_gear_type(item, item.gear_type_id)
         db.session.add(item)
         db.session.commit()
         db.session.refresh(item)
@@ -101,6 +104,11 @@ class ItemService:
         item = ItemService.get_item_by_id(item_id)
 
         logger.info(f"Updating item {item_id}")
+        if "gearTypeId" in item_data:
+            if item_data["gearTypeId"] is None:
+                item.gear_type_id = None
+            else:
+                ItemService._apply_gear_type(item, item_data["gearTypeId"])
         for field in _MUTABLE_FIELDS:
             key = camelcase(field)
             if key in item_data:
@@ -118,6 +126,14 @@ class ItemService:
             db.session.rollback()
             logger.error(f"Integrity error updating item {item_id}: {e}")
             raise
+
+    @staticmethod
+    def _apply_gear_type(item: Item, gear_type_id: object) -> None:
+        """Type the item, and file it under the type's category. ValueError (400) for an id
+        that names no type, raised before anything is committed."""
+        gear_type = GearTypeService.get_referenced(gear_type_id)
+        item.gear_type_id = gear_type.id
+        item.category_id = gear_type.category_id
 
     @staticmethod
     def delete_item(item_id: str) -> None:
