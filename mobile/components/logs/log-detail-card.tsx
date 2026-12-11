@@ -1,66 +1,76 @@
-import { ClockIcon, PencilIcon, RouteIcon, WavesIcon } from "lucide-react-native"
+import { ClockIcon, RouteIcon, WavesIcon } from "lucide-react-native"
 
-import type { Log } from "@shared/dtos/log"
-import { lightTokens, palette } from "@shared/tokens"
+import type { Log, LogFields } from "@shared/dtos/log"
+import { palette } from "@shared/tokens"
 import { formatDayDate } from "@shared/utils/date"
 import { beaufortLabel } from "@shared/weather/beaufort"
 
-import { Button } from "../ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "../ui/card"
+import { EditableCard } from "../ui/editable-card"
 import { Row } from "../ui/layout"
 import { Text } from "../ui/text"
+import { LogEditFields } from "./log-form"
 
 type LogSummary = Pick<Log, "date" | "hours" | "distance" | "avgSea"> & { notes?: string | null }
 
-// A log's detail, read-only on its card (M45), as every other record's detail is. The
-// owner's pencil sits in the card's corner and opens the edit form on its own screen: the
-// same place the pencil has on the trip's cards (M43).
-export function LogDetailCard({ log, onEdit }: { log: LogSummary; onEdit?: () => void }) {
+// A log as its own screen shows it (M45): an EditableCard, read-only until the owner's pencil
+// turns it into its form in place, with Delete, Cancel and Save at the form's foot, as on the
+// trip's cards (M43). Without `onSave` (someone else's log) it is only read.
+export function LogDetailCard({
+  log,
+  onSave,
+  onDelete,
+}: {
+  log: LogSummary
+  onSave?: (fields: LogFields) => Promise<void>
+  onDelete?: () => Promise<void>
+}) {
   return (
-    <Card testID="log-detail-card">
-      <CardHeader>
-        <Row className="justify-between">
-          <CardTitle className="flex-1">{formatDayDate(log.date)}</CardTitle>
-          {onEdit && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              accessibilityLabel="Edit log"
-              onPress={onEdit}
-              icon={<PencilIcon size={16} color={lightTokens.mutedForeground} />}
-            />
-          )}
-        </Row>
-      </CardHeader>
-      <CardContent className="gap-3">
-        <Row className="flex-wrap gap-x-3 gap-y-1">
-          {log.hours != null && (
-            <Row className="items-center gap-1">
-              <ClockIcon size={12} color={palette.ocean500} />
-              <Text className="text-[11px] tabular-nums text-muted-foreground">
-                {log.hours.toFixed(1)}h
-              </Text>
-            </Row>
-          )}
-          {log.distance != null && (
-            <Row className="items-center gap-1">
-              <RouteIcon size={12} color={palette.ocean500} />
-              <Text className="text-[11px] tabular-nums text-muted-foreground">
-                {log.distance.toFixed(1)} km
-              </Text>
-            </Row>
-          )}
-          {log.avgSea != null && (
-            <Row className="items-center gap-1">
-              <WavesIcon size={12} color={palette.ocean500} />
-              <Text className="text-[11px] text-muted-foreground">
-                B{log.avgSea} · {beaufortLabel(log.avgSea)}
-              </Text>
-            </Row>
-          )}
-        </Row>
-        {log.notes ? <Text className="text-sm text-foreground">{log.notes}</Text> : null}
-      </CardContent>
-    </Card>
+    <EditableCard
+      testID="log"
+      title={formatDayDate(log.date)}
+      editLabel="Edit log"
+      canEdit={!!onSave}
+      form={
+        onSave && (
+          <LogEditFields
+            initial={{
+              date: log.date,
+              hours: log.hours ?? undefined,
+              distance: log.distance ?? undefined,
+              avgSea: log.avgSea ?? undefined,
+              notes: log.notes ?? undefined,
+            }}
+            onSave={onSave}
+          />
+        )
+      }
+      onDelete={onDelete}
+      deleteLabel="Delete log"
+      deleteConfirmation={{ title: "Delete this log?", message: "This can't be undone." }}
+    >
+      <Row className="flex-wrap gap-x-3 gap-y-1">
+        {log.hours != null && (
+          <Row className="items-center gap-1">
+            <ClockIcon size={12} color={palette.ocean500} />
+            <Text className="text-[11px] tabular-nums text-muted-foreground">{log.hours.toFixed(1)}h</Text>
+          </Row>
+        )}
+        {log.distance != null && (
+          <Row className="items-center gap-1">
+            <RouteIcon size={12} color={palette.ocean500} />
+            <Text className="text-[11px] tabular-nums text-muted-foreground">{log.distance.toFixed(1)} km</Text>
+          </Row>
+        )}
+        {log.avgSea != null && (
+          <Row className="items-center gap-1">
+            <WavesIcon size={12} color={palette.ocean500} />
+            <Text className="text-[11px] text-muted-foreground">
+              B{log.avgSea} · {beaufortLabel(log.avgSea)}
+            </Text>
+          </Row>
+        )}
+      </Row>
+      {log.notes ? <Text className="pt-2 text-sm text-foreground">{log.notes}</Text> : null}
+    </EditableCard>
   )
 }

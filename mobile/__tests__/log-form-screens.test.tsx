@@ -2,7 +2,6 @@ import { render } from "@testing-library/react-native"
 
 import { WithCachedSurfaces } from "../test-utils/cached-surfaces"
 
-import LogEditScreen from "../app/(app)/(drawer)/(logs)/logs/[id]/edit"
 import NewLogScreen from "../app/(app)/(drawer)/(logs)/logs/new"
 import { getSession } from "../lib/auth/session"
 import { loadCachedLog } from "../lib/db/logs-cache"
@@ -63,15 +62,6 @@ function isInside(node: { parent: unknown } | null, ancestor: unknown) {
 }
 
 describe("log form screens", () => {
-  it("scrolls the owner's fields on the edit screen and pins Save outside them", async () => {
-    const { findByTestId, getByTestId } = await render(<LogEditScreen />, {
-      wrapper: WithCachedSurfaces,
-    })
-
-    const scroll = await findByTestId("form-scroll")
-    expect(isInside(getByTestId("log-form-submit"), scroll)).toBe(false)
-  })
-
   it("scrolls the fields on the new-log screen and pins Create outside them", async () => {
     const { findByTestId, getByTestId } = await render(<NewLogScreen />, {
       wrapper: WithCachedSurfaces,
