@@ -1,13 +1,17 @@
 import { fireEvent, render, waitFor } from "@testing-library/react-native"
 import { Alert, Linking } from "react-native"
 
+import { formatDayDate } from "@shared/utils/date"
+
 import { WithCachedSurfaces } from "../test-utils/cached-surfaces"
 import { OFFLINE_ERROR_MESSAGE } from "../lib/api/client"
 
 import LogisticsScreen from "../app/(app)/(drawer)/(trips)/trips/[id]/(tabs)/logistics"
 import { getSession } from "../lib/auth/session"
 import {
+  addShuttlePassenger,
   createShuttleVehicle,
+  removeShuttlePassenger,
   createTravelDocument,
   deleteShuttleVehicle,
   deleteTravelDocument,
@@ -81,6 +85,8 @@ const mockOpenAttachment = openAttachment as jest.Mock
 const mockPickAttachment = pickAttachment as jest.Mock
 const mockUploadAttachment = uploadTravelDocumentAttachment as jest.Mock
 const mockDeleteAttachment = deleteTravelDocumentAttachment as jest.Mock
+const mockAddPassenger = addShuttlePassenger as jest.Mock
+const mockRemovePassenger = removeShuttlePassenger as jest.Mock
 
 const LEADER = { id: "m-leader", role: "leader", user: { id: "leader-1", name: "Lea", surname: "Der" } }
 
@@ -99,6 +105,8 @@ beforeEach(() => {
   mockPickAttachment.mockReset()
   mockUploadAttachment.mockReset()
   mockDeleteAttachment.mockReset().mockResolvedValue(undefined)
+  mockAddPassenger.mockReset()
+  mockRemovePassenger.mockReset()
   // Removing a file confirms through Alert.alert (the destructive-action convention): tap the
   // destructive button, the way the paddler would.
   jest.spyOn(Alert, "alert").mockReset().mockImplementation((_title, _message, buttons) => {
@@ -186,6 +194,183 @@ describe("LogisticsScreen", () => {
   })
 })
 
+describe("LogisticsScreen — adding", () => {
+  beforeEach(() => {
+    mockGetTravelDocuments.mockResolvedValue([])
+    mockGetShuttleVehicles.mockResolvedValue([])
+  })
+
+  it("keeps the document form and says why when the server refuses the new document", async () => {
+    mockCreateTravelDocument.mockRejectedValue(new Error("This trip can no longer be changed."))
+    const { findByText, getByLabelText, findByPlaceholderText, findByTestId } = await render(<LogisticsScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+    await findByText("No travel documents yet")
+    await fireEvent.press(getByLabelText("Add travel document"))
+    await fireEvent.changeText(await findByPlaceholderText("Name (e.g. Ferry booking)"), "Hostel booking")
+
+    await fireEvent.press(await findByTestId("document-add-submit"))
+
+    expect(await findByText("This trip can no longer be changed.")).toBeTruthy()
+    expect(await findByTestId("document-add-submit")).toBeTruthy()
+  })
+
+  it("closes the document form on Cancel without sending anything", async () => {
+    const { findByText, getByLabelText, findByPlaceholderText, queryByPlaceholderText } = await render(
+      <LogisticsScreen />,
+      { wrapper: WithCachedSurfaces },
+    )
+    await findByText("No travel documents yet")
+    await fireEvent.press(getByLabelText("Add travel document"))
+    await findByPlaceholderText("Name (e.g. Ferry booking)")
+
+    await fireEvent.press(await findByText("Cancel"))
+
+    expect(queryByPlaceholderText("Name (e.g. Ferry booking)")).toBeNull()
+    expect(mockCreateTravelDocument).not.toHaveBeenCalled()
+  })
+
+  it("adds a vehicle and shows it as the server now lists it", async () => {
+    mockCreateShuttleVehicle.mockResolvedValue(undefined)
+    mockGetShuttleVehicles.mockResolvedValueOnce([]).mockResolvedValue([
+      { id: "veh-new", arrangedById: "m-leader", vehicleDescription: "Silver van", passengers: [] },
+    ])
+    const { findByText, getByLabelText, findByPlaceholderText, findByTestId, queryByTestId } = await render(
+      <LogisticsScreen />,
+      { wrapper: WithCachedSurfaces },
+    )
+    await findByText("No vehicles yet")
+    await fireEvent.press(getByLabelText("Add vehicle"))
+    await fireEvent.changeText(await findByPlaceholderText("Vehicle (e.g. Silver van)"), "Silver van")
+
+    await fireEvent.press(await findByTestId("vehicle-add-submit"))
+
+    expect(await findByText("Silver van")).toBeTruthy()
+    expect(mockCreateShuttleVehicle).toHaveBeenCalledWith(
+      "trip-1",
+      expect.objectContaining({ vehicleDescription: "Silver van" }),
+    )
+    expect(queryByTestId("vehicle-add-submit")).toBeNull()
+  })
+
+  it("keeps the vehicle form and says why when the server refuses the new vehicle", async () => {
+    mockCreateShuttleVehicle.mockRejectedValue(new Error("Only members can add a vehicle."))
+    const { findByText, getByLabelText, findByPlaceholderText, findByTestId } = await render(<LogisticsScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+    await findByText("No vehicles yet")
+    await fireEvent.press(getByLabelText("Add vehicle"))
+    await fireEvent.changeText(await findByPlaceholderText("Vehicle (e.g. Silver van)"), "Silver van")
+
+    await fireEvent.press(await findByTestId("vehicle-add-submit"))
+
+    expect(await findByText("Only members can add a vehicle.")).toBeTruthy()
+    expect(await findByTestId("vehicle-add-submit")).toBeTruthy()
+  })
+
+  it("closes the vehicle form on Cancel without sending anything", async () => {
+    const { findByText, getByLabelText, findByPlaceholderText, queryByPlaceholderText } = await render(
+      <LogisticsScreen />,
+      { wrapper: WithCachedSurfaces },
+    )
+    await findByText("No vehicles yet")
+    await fireEvent.press(getByLabelText("Add vehicle"))
+    await findByPlaceholderText("Vehicle (e.g. Silver van)")
+
+    await fireEvent.press(await findByText("Cancel"))
+
+    expect(queryByPlaceholderText("Vehicle (e.g. Silver van)")).toBeNull()
+    expect(mockCreateShuttleVehicle).not.toHaveBeenCalled()
+  })
+})
+
+describe("LogisticsScreen — riding in a vehicle", () => {
+  const CREW = { id: "m-crew", role: "crew", user: { id: "crew-1", name: "Cri", surname: "Crew" } }
+  const VAN = {
+    id: "veh-1",
+    arrangedById: "m-leader",
+    vehicleDescription: "Silver van",
+    driverName: "Lea",
+    seatsAvailable: 2,
+    passengers: [] as { tripMemberId: string }[],
+  }
+
+  beforeEach(() => {
+    mockGetSession.mockResolvedValue({ userId: "crew-1" })
+    mockGetTrip.mockResolvedValue({ id: "trip-1", travellers: [LEADER, CREW] })
+    mockGetTravelDocuments.mockResolvedValue([])
+  })
+
+  it("joins a vehicle and shows the paddler among its passengers", async () => {
+    mockAddPassenger.mockResolvedValue(undefined)
+    mockGetShuttleVehicles
+      .mockResolvedValueOnce([VAN])
+      .mockResolvedValue([{ ...VAN, passengers: [{ tripMemberId: "m-crew" }] }])
+    const { findByText, queryByText } = await render(<LogisticsScreen />, { wrapper: WithCachedSurfaces })
+
+    await fireEvent.press(await findByText("Join"))
+
+    expect(await findByText("Cri Crew")).toBeTruthy()
+    expect(mockAddPassenger).toHaveBeenCalledWith("veh-1", "m-crew")
+    expect(queryByText("Join")).toBeNull()
+  })
+
+  it("says why the join failed", async () => {
+    mockAddPassenger.mockRejectedValue(new Error("The vehicle is full."))
+    mockGetShuttleVehicles.mockResolvedValue([VAN])
+    const { findByText } = await render(<LogisticsScreen />, { wrapper: WithCachedSurfaces })
+
+    await fireEvent.press(await findByText("Join"))
+
+    expect(await findByText("The vehicle is full.")).toBeTruthy()
+  })
+
+  it("offers no Join on a full vehicle", async () => {
+    mockGetShuttleVehicles.mockResolvedValue([
+      { ...VAN, seatsAvailable: 1, passengers: [{ tripMemberId: "m-leader" }] },
+    ])
+    const { findByText, queryByText } = await render(<LogisticsScreen />, { wrapper: WithCachedSurfaces })
+
+    expect(await findByText("Lea Der")).toBeTruthy()
+    expect(queryByText("Join")).toBeNull()
+  })
+
+  it("lets a passenger leave, and takes them off the vehicle", async () => {
+    mockRemovePassenger.mockResolvedValue(undefined)
+    mockGetShuttleVehicles
+      .mockResolvedValueOnce([{ ...VAN, passengers: [{ tripMemberId: "m-crew" }] }])
+      .mockResolvedValue([VAN])
+    const { findByText, queryByText } = await render(<LogisticsScreen />, { wrapper: WithCachedSurfaces })
+    await findByText("Cri Crew")
+
+    await fireEvent.press(await findByText(" ✕"))
+
+    expect(await findByText("Join")).toBeTruthy()
+    expect(mockRemovePassenger).toHaveBeenCalledWith("veh-1", "m-crew")
+    expect(queryByText("Cri Crew")).toBeNull()
+  })
+
+  it("says why leaving failed, and keeps the paddler on the vehicle", async () => {
+    mockRemovePassenger.mockRejectedValue(new Error("Could not leave the vehicle."))
+    mockGetShuttleVehicles.mockResolvedValue([{ ...VAN, passengers: [{ tripMemberId: "m-crew" }] }])
+    const { findByText } = await render(<LogisticsScreen />, { wrapper: WithCachedSurfaces })
+    await findByText("Cri Crew")
+
+    await fireEvent.press(await findByText(" ✕"))
+
+    expect(await findByText("Could not leave the vehicle.")).toBeTruthy()
+    expect(await findByText("Cri Crew")).toBeTruthy()
+  })
+
+  it("offers a crew member no way to take someone else off a vehicle", async () => {
+    mockGetShuttleVehicles.mockResolvedValue([{ ...VAN, passengers: [{ tripMemberId: "m-leader" }] }])
+    const { findByText, queryByText } = await render(<LogisticsScreen />, { wrapper: WithCachedSurfaces })
+
+    expect(await findByText("Lea Der")).toBeTruthy()
+    expect(queryByText(" ✕")).toBeNull()
+  })
+})
+
 describe("LogisticsScreen — what a saved document holds", () => {
   const FERRY = {
     id: "doc-1",
@@ -243,6 +428,18 @@ describe("LogisticsScreen — what a saved document holds", () => {
     await fireEvent.press(await findByLabelText("Open ferry-permit.pdf"))
 
     expect(await findByText("No app on this phone can open this file.")).toBeTruthy()
+  })
+
+  it("shows the day a document is for", async () => {
+    const { findByText } = await renderWith([{ ...FERRY, date: "2026-07-14" }])
+
+    expect(await findByText(formatDayDate("2026-07-14"))).toBeTruthy()
+  })
+
+  it("shows how long a document without a day of its own is valid", async () => {
+    const { findByText } = await renderWith([{ ...FERRY, expiryDate: "2026-12-31" }])
+
+    expect(await findByText(`until ${formatDayDate("2026-12-31")}`)).toBeTruthy()
   })
 
   it("shows a document with nothing but a name as it always did", async () => {
