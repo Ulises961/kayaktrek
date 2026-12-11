@@ -8,6 +8,8 @@ import { pauseTrip, resumeTrip, abortTrip } from "@/lib/trips/actions"
 import { TRIP_STATE, type Trip } from "@/lib/dtos/trip"
 import { formatDayDate } from "@/lib/utils/date"
 import { Button } from "@/components/ui/button"
+import { destructiveEchoClass } from "@/components/common/button-roles"
+import { cn } from "@/lib/utils"
 import { Label } from "@/components/ui/label"
 import {
   AlertDialog,
@@ -146,10 +148,10 @@ export function PauseControls({ trip, isLeader }: PauseControlsProps) {
         <AlertDialog>
           <AlertDialogTrigger asChild>
             <Button
-              variant="ghost"
+              variant="outline"
               size="sm"
               disabled={isPending}
-              className="text-muted-foreground hover:text-destructive w-fit"
+              className={cn("w-fit", destructiveEchoClass)}
             >
               <OctagonXIcon className="size-3.5" />
               Abort expedition

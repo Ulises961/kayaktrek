@@ -36,11 +36,10 @@ export function UndoSnackbar({
       <Row className="items-center gap-4">
         <Text className="text-sm text-card-foreground">{message}</Text>
         <Button
-          variant="cta"
           size="sm"
           onPress={onDismiss}
           accessibilityLabel="Keep move"
-          icon={<CheckIcon size={14} color={lightTokens.ctaForeground} />}
+          icon={<CheckIcon size={14} color={lightTokens.primaryForeground} />}
         >
           OK
         </Button>

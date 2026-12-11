@@ -8,7 +8,9 @@ import { useContentLayout } from "@/hooks/use-content-layout"
 import { usePositionWatch } from "@/hooks/use-position-watch"
 import { useLivePositions } from "@/hooks/use-live-positions"
 import { useServerItinerarySync } from "@/hooks/use-server-itinerary-sync"
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { liveButtonClass } from "@/components/common/button-roles"
 import { CloseDayButton } from "./close-day-button"
 import { MapTopBar } from "./map-top-bar"
 import { PositionConsentDialog, POSITION_SOURCE } from "@/components/common/position-consent-dialog"
@@ -605,10 +607,10 @@ export function MapBuilder({
                 </div>
                 {!inReachIsSource && (
                   <Button
-                    variant="secondary"
+                    variant={sharing ? "outline" : "default"}
                     size="sm"
                     onClick={handleToggleSharing}
-                    className="rounded-full shadow"
+                    className={cn("rounded-full shadow", !sharing && liveButtonClass)}
                   >
                     {sharing ? "Stop sharing" : "Share my position"}
                   </Button>

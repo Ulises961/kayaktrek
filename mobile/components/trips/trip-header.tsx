@@ -102,7 +102,7 @@ export function TripHeader({ tripId, trip, today, compact, isLeader, onBack }: T
                 Resume
               </Button>
               <Button
-                variant="destructive"
+                variant="destructive-outline"
                 className="flex-1"
                 onPress={() => confirmTripAction(tripId, TRIP_ACTION.ABORT)}
                 testID="trip-abort"

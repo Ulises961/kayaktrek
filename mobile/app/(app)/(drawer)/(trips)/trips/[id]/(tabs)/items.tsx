@@ -563,7 +563,7 @@ export default function InventoryScreen() {
                       {requirement.proposedBy?.user?.id === userId && (
                         <Button
                           size="sm"
-                          variant="outline"
+                          variant="destructive-outline"
                           disabled={busyId === requirement.id || isOffline}
                           onPress={() => confirmRemoveRequirement(requirement)}
                         >
@@ -689,7 +689,7 @@ export default function InventoryScreen() {
                 <Row className="gap-2">
                   <Button
                     size="sm"
-                    variant="outline"
+                    variant="destructive-outline"
                     disabled={busyId === entry.id}
                     onPress={() => confirmRemovePacking(entry)}
                   >

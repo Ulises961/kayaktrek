@@ -18,7 +18,15 @@ const buttonVariants = cva("flex-row items-center justify-center gap-2 rounded-m
       // web's `ctaButtonClass` (frontend/components/common/button-roles.ts); one role,
       // one colour, no exceptions.
       cta: "bg-cta active:opacity-90",
+      // Live / under way — starting something that happens in real time (share position,
+      // close the day). Mirrors web's `liveButtonClass`; ink on foam, since white is 3.3:1.
+      live: "bg-foam active:opacity-90",
+      // The confirm of a destructive step. Every labelled destructive trigger (delete,
+      // remove, block, abort) is `destructive-outline` instead: web's is an outline that
+      // fills red on hover, and a phone has no hover, so the red sits in the border and
+      // label at rest and the fill tints on press.
       destructive: "bg-destructive active:opacity-90",
+      "destructive-outline": "border border-destructive bg-background active:bg-destructive/10",
       // `bg-background`, not transparent — this mirrors web's outline
       // (`border bg-background shadow-xs`). Transparent made the button take whatever
       // it sat on, which on a white card left only the border to say it was a control.
@@ -53,7 +61,9 @@ const buttonTextVariants = cva("text-center font-medium", {
       default: "text-primary-foreground",
       secondary: "text-secondary-foreground",
       cta: "text-cta-foreground",
+      live: "text-foam-foreground",
       destructive: "text-destructive-foreground",
+      "destructive-outline": "text-destructive",
       outline: "text-foreground",
       ghost: "text-foreground",
       link: "text-primary underline",

@@ -102,7 +102,7 @@ export function AttachmentActions({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="text-destructive h-7 px-2 text-xs"
+                  className="text-muted-foreground hover:text-destructive h-7 px-2 text-xs"
                   disabled={isPending}
                 >
                   <Trash2Icon className="mr-1 size-3" />

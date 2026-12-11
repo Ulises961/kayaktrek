@@ -89,7 +89,7 @@ export function PointSummaryCard({
               testID="point-delete"
               className="mt-0.5 shrink-0 p-1"
             >
-              <Trash2 size={16} color={lightTokens.destructive} />
+              <Trash2 size={16} color={palette.ocean500} />
             </Pressable>
           )}
           <Pressable

@@ -48,6 +48,8 @@
   --color-muted-foreground: #456e8b;
   --color-cta: #dc9822;
   --color-cta-foreground: #000d1c;
+  --color-foam: #009e8f;
+  --color-foam-foreground: #000d1c;
   --color-accent: #cceef7;
   --color-accent-foreground: #002b4f;
   --color-destructive: #e7000b;
@@ -85,6 +87,8 @@
   --color-dark-muted-foreground: #7fb0c4;
   --color-dark-cta: #e4a40f;
   --color-dark-cta-foreground: #000d1c;
+  --color-dark-foam: #009788;
+  --color-dark-foam-foreground: #000d1c;
   --color-dark-accent: #002843;
   --color-dark-accent-foreground: #f5fbfe;
   --color-dark-destructive: #f94144;

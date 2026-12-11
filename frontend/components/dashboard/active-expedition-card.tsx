@@ -2,6 +2,8 @@ import Link from "next/link"
 import { RadioIcon, CalendarIcon, MapIcon } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { liveButtonClass } from "@/components/common/button-roles"
+import { cn } from "@/lib/utils"
 import { StateBadge } from "@/components/common/state-badge"
 import { UserAvatar } from "@/components/common/user-avatar"
 import { SectionLabel } from "@/components/common/section-label"
@@ -154,7 +156,7 @@ export function ActiveExpeditionCard({ trip, route }: ActiveExpeditionCardProps)
               own Live tab uses, via the shared helper. Absent when there is no itinerary
               to navigate, since a dead button is worse than none. */}
           {liveHref && (
-            <Button asChild size="sm" className="bg-foam hover:bg-foam/90 gap-1.5 text-white">
+            <Button asChild size="sm" className={cn("gap-1.5", liveButtonClass)}>
               <Link href={liveHref}>
                 <RadioIcon className="size-3.5" />
                 Live tracking

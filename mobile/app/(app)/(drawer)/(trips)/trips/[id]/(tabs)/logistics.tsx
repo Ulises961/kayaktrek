@@ -376,7 +376,7 @@ export default function LogisticsScreen() {
                           disabled={busyId === doc.id}
                           onPress={() => void removeDocument(doc.id!)}
                         >
-                          <TrashIcon size={14} color={lightTokens.destructive} />
+                          <TrashIcon size={14} color={lightTokens.mutedForeground} />
                         </Button>
                       </Row>
                     )}
@@ -480,7 +480,7 @@ export default function LogisticsScreen() {
                             disabled={busyId === vehicle.id}
                             onPress={() => void removeVehicle(vehicle.id!)}
                           >
-                            <TrashIcon size={14} color={lightTokens.destructive} />
+                            <TrashIcon size={14} color={lightTokens.mutedForeground} />
                           </Button>
                         )}
                       </Row>

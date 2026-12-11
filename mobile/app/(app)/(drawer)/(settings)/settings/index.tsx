@@ -641,7 +641,7 @@ function DataCard({ onNotice }: { onNotice: (notice: string) => void }) {
           data is permanently removed.
         </Text>
         <Button
-          variant="destructive"
+          variant="destructive-outline"
           className="self-start"
           onPress={confirmDelete}
           testID="delete-account"

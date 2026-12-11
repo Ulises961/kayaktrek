@@ -60,7 +60,7 @@ export function ConnectionRow({
                   : "Remove"}
             </Button>
             {direction === "accepted" && (
-              <Button size="sm" variant="destructive" disabled={busy} onPress={onBlock}>
+              <Button size="sm" variant="destructive-outline" disabled={busy} onPress={onBlock}>
                 Block
               </Button>
             )}

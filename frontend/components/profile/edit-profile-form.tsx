@@ -14,6 +14,7 @@ import {
 } from "@/lib/profile/actions"
 import { UserAvatar } from "@/components/common/user-avatar"
 import { Button } from "@/components/ui/button"
+import { destructiveEchoClass } from "@/components/common/button-roles"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -155,11 +156,11 @@ export function EditProfileForm({ user }: EditProfileFormProps) {
               {bannerUrl && (
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="outline"
                   size="sm"
                   disabled={isUploadingBanner}
                   onClick={handleRemoveBanner}
-                  className="text-destructive hover:text-destructive"
+                  className={destructiveEchoClass}
                 >
                   <Trash2Icon className="size-4" />
                   Remove
@@ -193,11 +194,11 @@ export function EditProfileForm({ user }: EditProfileFormProps) {
             {avatarUrl && (
               <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 disabled={isUploading}
                 onClick={handleRemoveAvatar}
-                className="text-destructive hover:text-destructive"
+                className={destructiveEchoClass}
               >
                 <Trash2Icon className="size-4" />
                 Remove

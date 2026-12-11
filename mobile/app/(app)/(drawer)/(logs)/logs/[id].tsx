@@ -150,11 +150,11 @@ export default function LogDetailScreen() {
           />
           <Row className="justify-end border-t border-border pt-4">
             <Button
-              variant="destructive"
+              variant="destructive-outline"
               size="sm"
               disabled={submitting}
               onPress={confirmDelete}
-              icon={<Trash2Icon size={14} color={lightTokens.destructiveForeground} />}
+              icon={<Trash2Icon size={14} color={lightTokens.destructive} />}
             >
               Delete log
             </Button>
@@ -290,20 +290,17 @@ export default function LogDetailScreen() {
           error={error}
           onSubmit={(fields) => void handleUpdate(fields)}
         />
-        {/* Destructive role, per M30 WP1's resolution: a destructive action with a
-            text label takes the red fill, and only a self-explanatory icon in a dense
-            row may go quiet. The original objection to red here was real but was about
-            weight, not hue — Save and Delete were both full-width saturated blocks
-            competing for the eye. Delete sits inset and right-aligned instead, so
-            saving stays the obvious action while deleting still reads as destructive.
-            The Alert.alert confirm (M9k) remains what actually guards it. */}
+        {/* A labelled destructive action takes the destructive role in its outline form:
+            red border and label, so it reads as destructive without competing with Save
+            for weight. Inset and right-aligned so saving stays the obvious action. The
+            Alert.alert confirm (M9k) is what actually guards it. */}
         <Row className="justify-end border-t border-border pt-4">
           <Button
-            variant="destructive"
+            variant="destructive-outline"
             size="sm"
             disabled={submitting}
             onPress={confirmDelete}
-            icon={<Trash2Icon size={14} color={lightTokens.destructiveForeground} />}
+            icon={<Trash2Icon size={14} color={lightTokens.destructive} />}
           >
             Delete log
           </Button>
