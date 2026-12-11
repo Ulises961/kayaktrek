@@ -34,8 +34,9 @@ export async function createTravelDocument(
 export async function updateTravelDocument(
   documentId: string,
   fields: Partial<TravelDocumentFields>,
-): Promise<void> {
-  await apiPatch(`/api/travel-document/${documentId}`, fields)
+): Promise<TravelDocument> {
+  const raw = await apiPatch<unknown>(`/api/travel-document/${documentId}`, fields)
+  return TravelDocumentSchema.parse(raw)
 }
 
 export async function deleteTravelDocument(documentId: string): Promise<void> {

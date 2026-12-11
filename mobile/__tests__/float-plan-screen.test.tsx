@@ -4,7 +4,9 @@ import { WithCachedSurfaces } from "../test-utils/cached-surfaces"
 
 import FloatPlanScreen from "../app/(app)/(drawer)/(trips)/trips/[id]/(tabs)/float-plan"
 import { getLogistics, getTrip, saveShoreContact } from "../lib/trips/actions"
+import { enqueueMutation } from "../lib/db/mutation-queue"
 import { loadOfflineCrew } from "../lib/db/offline-float-plan"
+import { requestPush } from "../lib/db/push-pending"
 import { loadTripListCache } from "../lib/db/trip-list-cache"
 
 jest.mock("expo-router", () => ({
@@ -37,6 +39,14 @@ jest.mock("../lib/db/cache-freshness", () => ({
   readCachedAt: jest.fn(async () => new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()),
 }))
 
+jest.mock("../lib/db/mutation-queue", () => ({
+  ...jest.requireActual("../lib/db/mutation-queue"),
+  enqueueMutation: jest.fn(),
+}))
+jest.mock("../lib/db/push-pending", () => ({ requestPush: jest.fn() }))
+
+const mockEnqueue = enqueueMutation as jest.Mock
+const mockRequestPush = requestPush as jest.Mock
 const mockGetTrip = getTrip as jest.Mock
 const mockGetLogistics = getLogistics as jest.Mock
 const mockSaveShoreContact = saveShoreContact as jest.Mock
@@ -50,22 +60,99 @@ describe("FloatPlanScreen", () => {
     mockSaveShoreContact.mockReset()
     mockLoadOfflineCrew.mockReset().mockResolvedValue([])
     mockLoadTripListCache.mockReset().mockResolvedValue([])
+    mockEnqueue.mockReset().mockResolvedValue("mutation-1")
+    mockRequestPush.mockReset()
   })
 
   // M9d WP7: a paddler keeps their own vessel and emergency contact current,
-  // signal or not, from their own row.
-  it("offers Edit my details on the paddler's own row only", async () => {
-    mockGetTrip.mockResolvedValue({
-      state: "happening",
-      travellers: [
-        { id: "m1", role: "leader", user: { id: "leader-id", name: "Sam" } },
-        { id: "m2", role: "crew", user: { id: "me-id", name: "Ana" } },
-      ],
+  // signal or not, from their own card in the manifest.
+  describe("editing my details", () => {
+    const crew = [
+      { id: "m1", role: "leader", user: { id: "leader-id", name: "Sam" } },
+      {
+        id: "m2",
+        role: "crew",
+        user: { id: "me-id", name: "Ana" },
+        vesselMake: "Valley",
+        vesselLengthCm: 530,
+      },
+    ]
+
+    // With the keyboard open, a tap on Save must reach Save: by default the first tap on a
+    // scroll view only dismisses the keyboard, and the save is never sent.
+    it("lets Save take the first tap while the keyboard is open", async () => {
+      mockGetTrip.mockResolvedValue({ state: "happening", travellers: crew })
+
+      const { root, findByTestId } = await render(<FloatPlanScreen />, { wrapper: WithCachedSurfaces })
+      await findByTestId("my-details-edit")
+
+      expect(root?.queryAll((node) => node.props.keyboardShouldPersistTaps === "handled").length).toBeGreaterThan(0)
     })
 
-    const { findAllByTestId } = await render(<FloatPlanScreen />, { wrapper: WithCachedSurfaces })
+    it("offers the pencil on the paddler's own card only", async () => {
+      mockGetTrip.mockResolvedValue({ state: "happening", travellers: crew })
 
-    expect(await findAllByTestId("edit-my-details")).toHaveLength(1)
+      const { findByTestId, queryAllByLabelText } = await render(<FloatPlanScreen />, {
+        wrapper: WithCachedSurfaces,
+      })
+
+      expect(await findByTestId("my-details-edit")).toBeTruthy()
+      expect(queryAllByLabelText("Edit my details")).toHaveLength(1)
+    })
+
+    it("turns the card into the form in place, with no other screen", async () => {
+      mockGetTrip.mockResolvedValue({ state: "happening", travellers: crew })
+
+      const { findByTestId, getByDisplayValue, getByTestId } = await render(<FloatPlanScreen />, {
+        wrapper: WithCachedSurfaces,
+      })
+      await fireEvent.press(await findByTestId("my-details-edit"))
+
+      expect(getByDisplayValue("Valley")).toBeTruthy()
+      expect(getByTestId("my-details-save")).toBeTruthy()
+    })
+
+    it("queues the change against the paddler's own crew row and sends it at once", async () => {
+      mockGetTrip.mockResolvedValue({ state: "happening", travellers: crew })
+
+      const { findByTestId, getByTestId } = await render(<FloatPlanScreen />, { wrapper: WithCachedSurfaces })
+      await fireEvent.press(await findByTestId("my-details-edit"))
+      await fireEvent.changeText(getByTestId("details-vesselMake"), "Prijon")
+      await fireEvent.press(getByTestId("my-details-save"))
+
+      await waitFor(() => expect(mockEnqueue).toHaveBeenCalled())
+      expect(mockEnqueue).toHaveBeenCalledWith({
+        entityType: "trip_member",
+        operation: "update",
+        entityId: "m2",
+        payload: expect.objectContaining({ tripId: "trip-1", vesselMake: "Prijon", vesselLengthCm: 530 }),
+      })
+      expect(mockRequestPush).toHaveBeenCalled()
+    })
+
+    it("works without signal, from the synced crew", async () => {
+      mockGetTrip.mockRejectedValue(new Error("Network request failed"))
+      mockLoadOfflineCrew.mockResolvedValue([crew[1]])
+      mockLoadTripListCache.mockResolvedValue([{ id: "trip-1", state: "happening" }])
+
+      const { findByTestId } = await render(<FloatPlanScreen />, { wrapper: WithCachedSurfaces })
+
+      expect(await findByTestId("my-details-edit")).toBeTruthy()
+    })
+
+    it("keeps the form open and says why when the details can't be queued", async () => {
+      mockGetTrip.mockResolvedValue({ state: "happening", travellers: crew })
+      mockEnqueue.mockRejectedValue(new Error("The queue is full."))
+
+      const { findByTestId, getByTestId, findByText } = await render(<FloatPlanScreen />, {
+        wrapper: WithCachedSurfaces,
+      })
+      await fireEvent.press(await findByTestId("my-details-edit"))
+      await fireEvent.press(getByTestId("my-details-save"))
+
+      expect(await findByText("The queue is full.")).toBeTruthy()
+      expect(getByTestId("my-details-save")).toBeTruthy()
+    })
   })
 
   it("renders the crew manifest and shore contact once the fetch resolves", async () => {
@@ -128,7 +215,7 @@ describe("FloatPlanScreen", () => {
       for (const state of ["building", "happening"]) {
         mockGetTrip.mockResolvedValue({ state, travellers: crew })
         const { findByTestId, unmount } = await render(<FloatPlanScreen />, { wrapper: WithCachedSurfaces })
-        expect(await findByTestId("edit-shore-contact")).toBeTruthy()
+        expect(await findByTestId("shore-contact-edit")).toBeTruthy()
         await unmount()
       }
     })
@@ -145,7 +232,7 @@ describe("FloatPlanScreen", () => {
       const { findByText, queryByTestId } = await render(<FloatPlanScreen />, { wrapper: WithCachedSurfaces })
 
       await findByText("Sam")
-      expect(queryByTestId("edit-shore-contact")).toBeNull()
+      expect(queryByTestId("shore-contact-edit")).toBeNull()
     })
 
     it("does not offer it once the trip is over", async () => {
@@ -154,7 +241,7 @@ describe("FloatPlanScreen", () => {
       const { findByText, queryByTestId } = await render(<FloatPlanScreen />, { wrapper: WithCachedSurfaces })
 
       await findByText("Sam")
-      expect(queryByTestId("edit-shore-contact")).toBeNull()
+      expect(queryByTestId("shore-contact-edit")).toBeNull()
     })
 
     it("holds the contact on file in the form, and saves what is changed", async () => {
@@ -168,10 +255,10 @@ describe("FloatPlanScreen", () => {
         { wrapper: WithCachedSurfaces },
       )
 
-      await fireEvent.press(await findByTestId("edit-shore-contact"))
+      await fireEvent.press(await findByTestId("shore-contact-edit"))
       expect(getByDisplayValue("Jo Shore")).toBeTruthy()
       await fireEvent.changeText(getByPlaceholderText("Phone"), "555")
-      await fireEvent.press(await findByTestId("shore-contact-submit"))
+      await fireEvent.press(await findByTestId("shore-contact-save"))
 
       await waitFor(() =>
         expect(mockSaveShoreContact).toHaveBeenCalledWith("trip-1", {
@@ -183,7 +270,7 @@ describe("FloatPlanScreen", () => {
       )
       // Back to the card, which now shows the number the server returned on the reload.
       expect(await findByText("555")).toBeTruthy()
-      expect(queryByTestId("shore-contact-submit")).toBeNull()
+      expect(queryByTestId("shore-contact-save")).toBeNull()
     })
 
     it("keeps the form open, and says why, when the server refuses", async () => {
@@ -191,13 +278,13 @@ describe("FloatPlanScreen", () => {
       mockSaveShoreContact.mockRejectedValue(new Error("Only the trip leader can update 'shore_contact_name'"))
       const { findByTestId } = await render(<FloatPlanScreen />, { wrapper: WithCachedSurfaces })
 
-      await fireEvent.press(await findByTestId("edit-shore-contact"))
-      await fireEvent.press(await findByTestId("shore-contact-submit"))
+      await fireEvent.press(await findByTestId("shore-contact-edit"))
+      await fireEvent.press(await findByTestId("shore-contact-save"))
 
       expect((await findByTestId("shore-contact-error")).props.children).toBe(
         "Only the trip leader can update 'shore_contact_name'",
       )
-      expect(await findByTestId("shore-contact-submit")).toBeTruthy()
+      expect(await findByTestId("shore-contact-save")).toBeTruthy()
     })
 
     it("refuses a malformed email with the schema's own message", async () => {
@@ -208,8 +295,8 @@ describe("FloatPlanScreen", () => {
       )
       const { findByTestId } = await render(<FloatPlanScreen />, { wrapper: WithCachedSurfaces })
 
-      await fireEvent.press(await findByTestId("edit-shore-contact"))
-      await fireEvent.press(await findByTestId("shore-contact-submit"))
+      await fireEvent.press(await findByTestId("shore-contact-edit"))
+      await fireEvent.press(await findByTestId("shore-contact-save"))
 
       expect((await findByTestId("shore-contact-error")).props.children).toBe("Enter a valid email address.")
     })
@@ -221,11 +308,11 @@ describe("FloatPlanScreen", () => {
         wrapper: WithCachedSurfaces,
       })
 
-      await fireEvent.press(await findByTestId("edit-shore-contact"))
+      await fireEvent.press(await findByTestId("shore-contact-edit"))
       await fireEvent.press(await findByTestId("shore-contact-cancel"))
 
       expect(mockSaveShoreContact).not.toHaveBeenCalled()
-      expect(queryByTestId("shore-contact-submit")).toBeNull()
+      expect(queryByTestId("shore-contact-save")).toBeNull()
       expect(await findByText("Jo Shore")).toBeTruthy()
     })
 
@@ -237,7 +324,7 @@ describe("FloatPlanScreen", () => {
       const { findByText, queryByTestId } = await render(<FloatPlanScreen />, { wrapper: WithCachedSurfaces })
 
       await findByText("Shore contact needs a connection.")
-      expect(queryByTestId("edit-shore-contact")).toBeNull()
+      expect(queryByTestId("shore-contact-edit")).toBeNull()
     })
   })
 })

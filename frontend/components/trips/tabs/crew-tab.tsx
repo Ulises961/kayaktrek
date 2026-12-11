@@ -8,7 +8,7 @@ import { UserAvatar } from "@/components/common/user-avatar"
 import { InviteBuddyPicker } from "@/components/trips/invite-buddy-picker"
 import { CancelInvitationButton } from "@/components/trips/cancel-invitation-button"
 import { SuccessorPicker } from "@/components/trips/successor-picker"
-import type { Trip } from "@/lib/dtos/trip"
+import { TRIP_STATE, type Trip } from "@/lib/dtos/trip"
 import { MEMBER_ROLE } from "@/lib/dtos/trip-member"
 import { EmptyState } from "@/components/common/empty-state"
 
@@ -23,6 +23,9 @@ export function CrewTab({ tripId, trip, isLeader, leaderId }: CrewTabProps) {
   const travellers = trip.travellers ?? []
   const pendingTravellers = trip.pendingTravellers ?? []
   const hasCrew = travellers.some((m) => m.role === MEMBER_ROLE.CREW)
+  // Only while the trip is planned: removing someone from a trip under way would take them off
+  // the float plan the shore contact is reading. The phone records a departure instead.
+  const canRemoveCrew = isLeader && trip.state === TRIP_STATE.BUILDING
 
   return (
     <div className="divide-border divide-y">
@@ -41,8 +44,8 @@ export function CrewTab({ tripId, trip, isLeader, leaderId }: CrewTabProps) {
         ) : (
           <CrewList
             members={travellers}
-            tripId={isLeader ? tripId : undefined}
-            isLeader={isLeader}
+            tripId={canRemoveCrew ? tripId : undefined}
+            canRemove={canRemoveCrew}
             leaderId={leaderId}
           />
         )}

@@ -1,8 +1,8 @@
 import { File } from "expo-file-system"
 import { convertFormDataAsync } from "expo/src/winter/fetch/convertFormData"
 
-import { apiDelete, apiUpload } from "../../api/client"
-import { deleteTravelDocumentAttachment, uploadTravelDocumentAttachment } from "../actions"
+import { apiDelete, apiPatch, apiUpload } from "../../api/client"
+import { deleteTravelDocumentAttachment, updateTravelDocument, uploadTravelDocumentAttachment } from "../actions"
 
 jest.mock("../../api/client", () => ({ apiUpload: jest.fn(), apiDelete: jest.fn(), apiGet: jest.fn(), apiPost: jest.fn(), apiPatch: jest.fn() }))
 // The picked file is read from the app's cache; here it holds a few bytes of a PDF.
@@ -15,6 +15,7 @@ jest.mock("expo-file-system", () => ({
 const mockFile = File as unknown as jest.Mock
 const mockApiUpload = apiUpload as jest.Mock
 const mockApiDelete = apiDelete as jest.Mock
+const mockApiPatch = apiPatch as jest.Mock
 
 const DOCUMENT_ID = "01998e2a-0000-7000-8000-000000000001"
 const FILE = { uri: "file:///cache/DocumentPicker/permit.pdf", name: "permit.pdf", mimeType: "application/pdf" }
@@ -72,6 +73,31 @@ describe("uploadTravelDocumentAttachment", () => {
     mockApiUpload.mockResolvedValue({ unexpected: true })
 
     await expect(uploadTravelDocumentAttachment(DOCUMENT_ID, FILE)).rejects.toThrow()
+  })
+})
+
+describe("updateTravelDocument", () => {
+  it("patches the fields and returns the document as the server now holds it", async () => {
+    mockApiPatch.mockResolvedValue({ ...SAVED, name: "Marine park permit" })
+
+    const document = await updateTravelDocument(DOCUMENT_ID, { name: "Marine park permit" })
+
+    expect(mockApiPatch).toHaveBeenCalledWith(`/api/travel-document/${DOCUMENT_ID}`, { name: "Marine park permit" })
+    expect(document.name).toBe("Marine park permit")
+  })
+
+  it("lets the server's refusal through, so the card can show its reason", async () => {
+    mockApiPatch.mockRejectedValue(new Error("This document can no longer be edited."))
+
+    await expect(updateTravelDocument(DOCUMENT_ID, { name: "x" })).rejects.toThrow(
+      "This document can no longer be edited.",
+    )
+  })
+
+  it("rejects a response that is not a travel document at the boundary", async () => {
+    mockApiPatch.mockResolvedValue({ unexpected: true })
+
+    await expect(updateTravelDocument(DOCUMENT_ID, { name: "x" })).rejects.toThrow()
   })
 })
 

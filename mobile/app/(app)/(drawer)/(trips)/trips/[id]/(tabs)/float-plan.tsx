@@ -1,23 +1,25 @@
-import { HeartPulse, PencilIcon, Phone, Sailboat, UserRound } from "lucide-react-native"
-import { Link, Stack as RouterStack, useLocalSearchParams } from "expo-router"
+import { HeartPulse, Phone, Sailboat, UserRound } from "lucide-react-native"
+import { Stack as RouterStack, useLocalSearchParams } from "expo-router"
 import { useCallback, useEffect, useState } from "react"
 import { ActivityIndicator, ScrollView } from "react-native"
-import { ZodError } from "zod"
 
 import type { Logistics, LogisticsFields } from "@shared/dtos/logistics"
 import { TRIP_STATE, TRIP_STATE_LABELS, type TripState } from "@shared/dtos/trip"
-import { lightTokens, palette } from "@shared/tokens"
+import { lightTokens } from "@shared/tokens"
 import { formatPaddlerName, formatVesselLength } from "@shared/user/format"
 
 import { Badge } from "@mobile/components/ui/badge"
-import { Button } from "@mobile/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@mobile/components/ui/card"
-import { ShoreContactForm } from "@mobile/components/trips/shore-contact-form"
+import { MyDetailsFields, type MyDetailsFieldsValues } from "@mobile/components/trips/my-details-form"
+import { ShoreContactFields } from "@mobile/components/trips/shore-contact-form"
+import { EditableCard } from "@mobile/components/ui/editable-card"
 import { Row, Screen, Stack } from "@mobile/components/ui/layout"
 import { OfflineNotice } from "@mobile/components/ui/offline-notice"
 import { Text } from "@mobile/components/ui/text"
 import { CACHE_KEY, readCachedAt } from "@mobile/lib/db/cache-freshness"
+import { MUTATION_ENTITY, MUTATION_OPERATION, enqueueMutation } from "@mobile/lib/db/mutation-queue"
 import { loadOfflineCrew } from "@mobile/lib/db/offline-float-plan"
+import { requestPush } from "@mobile/lib/db/push-pending"
 import { loadTripListCache } from "@mobile/lib/db/trip-list-cache"
 import { getSession } from "@mobile/lib/auth/session"
 import { useQueuedChanges } from "@mobile/lib/network/queued-changes"
@@ -40,6 +42,40 @@ type CrewMemberView = {
   emergencyContactName?: string | null
   emergencyContactPhone?: string | null
   emergencyContactRelationship?: string | null
+  floatPlanUnsent?: boolean
+}
+
+// A crew member's vessel and emergency contact, as the manifest shows them.
+function CrewMemberDetails({ member }: { member: CrewMemberView }) {
+  return (
+    <Stack className="gap-1">
+      {(member.vesselMake || member.vesselModel) && (
+        <Row className="items-center gap-1.5">
+          <Sailboat size={13} color={lightTokens.mutedForeground} />
+          <Text className="text-sm text-muted-foreground">
+            {[member.vesselMake, member.vesselModel].filter(Boolean).join(" ")}
+            {member.vesselLengthCm != null ? ` · ${formatVesselLength(member.vesselLengthCm)}` : ""}
+          </Text>
+        </Row>
+      )}
+      {(member.vesselColorPrimary || member.vesselColorSecondary) && (
+        <Text className="pl-[19px] text-sm text-muted-foreground">
+          {[member.vesselColorPrimary, member.vesselColorSecondary].filter(Boolean).join(" / ")}
+        </Text>
+      )}
+      {member.emergencyContactName && (
+        <Row className="items-center gap-1.5">
+          <HeartPulse size={13} color={lightTokens.mutedForeground} />
+          <Text className="text-sm text-muted-foreground">
+            {member.emergencyContactName}
+            {member.emergencyContactPhone ? ` · ${member.emergencyContactPhone}` : ""}
+            {member.emergencyContactRelationship ? ` (${member.emergencyContactRelationship})` : ""}
+          </Text>
+        </Row>
+      )}
+      {member.floatPlanUnsent && <Text className="text-xs text-sunset-600">Changed here, not sent yet.</Text>}
+    </Stack>
+  )
 }
 
 // M9c WP6: live-first, offline-fallback, same shape as the trip list and
@@ -56,9 +92,6 @@ export default function FloatPlanScreen() {
   const [isOffline, setIsOffline] = useState(false)
   const [cachedAt, setCachedAt] = useState<string | null>(null)
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
-  const [editingContact, setEditingContact] = useState(false)
-  const [savingContact, setSavingContact] = useState(false)
-  const [contactError, setContactError] = useState<string | null>(null)
   const { pending } = useQueuedChanges()
 
   useEffect(() => {
@@ -134,150 +167,102 @@ export default function FloatPlanScreen() {
     isLeader && !isOffline && (state === TRIP_STATE.BUILDING || state === TRIP_STATE.HAPPENING)
 
   async function saveContact(fields: LogisticsFields) {
-    setSavingContact(true)
-    setContactError(null)
-    try {
-      await saveShoreContact(id, fields)
-      await load()
-      setEditingContact(false)
-    } catch (err) {
-      if (err instanceof ZodError) {
-        setContactError(err.issues[0]?.message ?? "Check the shore contact's details.")
-      } else {
-        setContactError(err instanceof Error ? err.message : "Couldn't save the shore contact.")
-      }
-    } finally {
-      setSavingContact(false)
-    }
+    await saveShoreContact(id, fields)
+    await load()
+  }
+
+  // Queued and sent at once when there is signal; the card shows the change straight away.
+  async function saveMyDetails(memberId: string, details: MyDetailsFieldsValues) {
+    await enqueueMutation({
+      entityType: MUTATION_ENTITY.TRIP_MEMBER,
+      operation: MUTATION_OPERATION.UPDATE,
+      entityId: memberId,
+      payload: { tripId: id, ...details },
+    })
+    requestPush()
   }
 
   return (
     <Screen edges={["bottom"]}>
       <RouterStack.Screen options={{ title: "Float plan" }} />
-      <ScrollView contentContainerClassName="gap-4 p-4">
+      <ScrollView contentContainerClassName="gap-4 p-4" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {/* No detail for the banner: the shore contact card below already says it
             needs a connection, right where someone looking for it will look. */}
         <OfflineNotice visible={isOffline} cachedAt={cachedAt} onRetry={() => void load()} />
-        <Card>
-          <CardHeader>
-            <Row className="items-center justify-between">
-              <CardTitle>Shore contact</CardTitle>
-              {canEditContact && !editingContact && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onPress={() => setEditingContact(true)}
-                  accessibilityLabel="Edit shore contact"
-                  icon={<PencilIcon size={16} color={palette.ocean700} />}
-                  testID="edit-shore-contact"
-                />
-              )}
-            </Row>
-          </CardHeader>
-          <CardContent>
-            {editingContact ? (
-              <ShoreContactForm
-                initial={logistics}
-                submitting={savingContact}
-                error={contactError}
-                onSubmit={(fields) => void saveContact(fields)}
-                onCancel={() => {
-                  setEditingContact(false)
-                  setContactError(null)
-                }}
-              />
-            ) : isOffline ? (
-              <Text className="text-sm text-muted-foreground">Shore contact needs a connection.</Text>
-            ) : logistics?.shoreContactName ? (
-              <Stack className="gap-1">
+        <EditableCard
+          testID="shore-contact"
+          title="Shore contact"
+          editLabel="Edit shore contact"
+          canEdit={canEditContact}
+          form={<ShoreContactFields initial={logistics} onSave={saveContact} />}
+        >
+          {isOffline ? (
+            <Text className="text-sm text-muted-foreground">Shore contact needs a connection.</Text>
+          ) : logistics?.shoreContactName ? (
+            <Stack className="gap-1">
+              <Row className="items-center gap-1.5">
+                <UserRound size={14} color={lightTokens.mutedForeground} />
+                <Text>{logistics.shoreContactName}</Text>
+              </Row>
+              {logistics.shoreContactPhone && (
                 <Row className="items-center gap-1.5">
-                  <UserRound size={14} color={lightTokens.mutedForeground} />
-                  <Text>{logistics.shoreContactName}</Text>
+                  <Phone size={13} color={lightTokens.mutedForeground} />
+                  <Text className="text-sm text-muted-foreground">{logistics.shoreContactPhone}</Text>
                 </Row>
-                {logistics.shoreContactPhone && (
-                  <Row className="items-center gap-1.5">
-                    <Phone size={13} color={lightTokens.mutedForeground} />
-                    <Text className="text-sm text-muted-foreground">
-                      {logistics.shoreContactPhone}
-                    </Text>
-                  </Row>
-                )}
-                {logistics.shoreContactEmail && (
-                  <Text className="text-sm text-muted-foreground">{logistics.shoreContactEmail}</Text>
-                )}
-                {logistics.shoreContactRelationship && (
-                  <Text className="text-sm text-muted-foreground">
-                    {logistics.shoreContactRelationship}
-                  </Text>
-                )}
-              </Stack>
-            ) : (
-              <Text className="text-sm text-muted-foreground">No shore contact set.</Text>
-            )}
-          </CardContent>
-        </Card>
+              )}
+              {logistics.shoreContactEmail && (
+                <Text className="text-sm text-muted-foreground">{logistics.shoreContactEmail}</Text>
+              )}
+              {logistics.shoreContactRelationship && (
+                <Text className="text-sm text-muted-foreground">{logistics.shoreContactRelationship}</Text>
+              )}
+            </Stack>
+          ) : (
+            <Text className="text-sm text-muted-foreground">No shore contact set.</Text>
+          )}
+        </EditableCard>
 
         <Stack className="gap-3">
           <Text className="text-lg font-semibold">Crew manifest</Text>
-          {sortedCrew.map((member, index) => (
-            <Card key={member.id ?? String(index)}>
-              <CardHeader>
-                <Row className="justify-between">
-                  <CardTitle className="flex-1" numberOfLines={1}>
-                    {formatPaddlerName(member.user)}
-                  </CardTitle>
-                  <Badge variant={member.role === "leader" ? "default" : "secondary"}>
-                    {member.role === "leader" ? "Leader" : "Crew"}
-                  </Badge>
-                </Row>
-              </CardHeader>
-              <CardContent>
-                <Stack className="gap-1">
-                  {(member.vesselMake || member.vesselModel) && (
-                    <Row className="items-center gap-1.5">
-                      <Sailboat size={13} color={lightTokens.mutedForeground} />
-                      <Text className="text-sm text-muted-foreground">
-                        {[member.vesselMake, member.vesselModel].filter(Boolean).join(" ")}
-                        {member.vesselLengthCm != null
-                          ? ` · ${formatVesselLength(member.vesselLengthCm)}`
-                          : ""}
-                      </Text>
-                    </Row>
-                  )}
-                  {(member.vesselColorPrimary || member.vesselColorSecondary) && (
-                    <Text className="pl-[19px] text-sm text-muted-foreground">
-                      {[member.vesselColorPrimary, member.vesselColorSecondary]
-                        .filter(Boolean)
-                        .join(" / ")}
-                    </Text>
-                  )}
-                  {member.emergencyContactName && (
-                    <Row className="items-center gap-1.5">
-                      <HeartPulse size={13} color={lightTokens.mutedForeground} />
-                      <Text className="text-sm text-muted-foreground">
-                        {member.emergencyContactName}
-                        {member.emergencyContactPhone ? ` · ${member.emergencyContactPhone}` : ""}
-                        {member.emergencyContactRelationship
-                          ? ` (${member.emergencyContactRelationship})`
-                          : ""}
-                      </Text>
-                    </Row>
-                  )}
-                  {member.floatPlanUnsent && (
-                    <Text className="text-xs text-sunset-600">Changed here, not sent yet.</Text>
-                  )}
-                  {/* M9d WP7: a paddler edits their own details, signal or not. */}
-                  {currentUserId && member.user.id === currentUserId && (
-                    <Link href={`/trips/${id}/my-details`} asChild>
-                      <Button variant="link" size="sm" className="self-start px-0" testID="edit-my-details">
-                        Edit my details
-                      </Button>
-                    </Link>
-                  )}
-                </Stack>
-              </CardContent>
-            </Card>
-          ))}
+          {sortedCrew.map((member, index) => {
+            const roleBadge = (
+              <Badge variant={member.role === "leader" ? "default" : "secondary"}>
+                {member.role === "leader" ? "Leader" : "Crew"}
+              </Badge>
+            )
+            // M9d WP7: a paddler edits their own details, signal or not: the change is queued.
+            const memberId = member.id
+            if (currentUserId && member.user.id === currentUserId && memberId) {
+              return (
+                <EditableCard
+                  key={memberId}
+                  testID="my-details"
+                  title={formatPaddlerName(member.user)}
+                  accessory={roleBadge}
+                  editLabel="Edit my details"
+                  canEdit
+                  form={<MyDetailsFields initial={member} onSave={(details) => saveMyDetails(memberId, details)} />}
+                >
+                  <CrewMemberDetails member={member} />
+                </EditableCard>
+              )
+            }
+            return (
+              <Card key={member.id ?? String(index)}>
+                <CardHeader>
+                  <Row className="justify-between">
+                    <CardTitle className="flex-1" numberOfLines={1}>
+                      {formatPaddlerName(member.user)}
+                    </CardTitle>
+                    {roleBadge}
+                  </Row>
+                </CardHeader>
+                <CardContent>
+                  <CrewMemberDetails member={member} />
+                </CardContent>
+              </Card>
+            )
+          })}
         </Stack>
 
         {state && (

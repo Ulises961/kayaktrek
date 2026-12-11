@@ -18,11 +18,12 @@ const roleLabel: Record<"leader" | "crew", string> = {
 interface CrewListProps {
   members: TripMember[]
   tripId?: string
-  isLeader?: boolean
+  /** Whether the viewer may remove crew: the leader, while the trip is planned. Never the leader's own row. */
+  canRemove?: boolean
   leaderId?: string
 }
 
-export function CrewList({ members, tripId, isLeader, leaderId }: CrewListProps) {
+export function CrewList({ members, tripId, canRemove, leaderId }: CrewListProps) {
   if (members.length === 0) return null
 
   return (
@@ -30,7 +31,7 @@ export function CrewList({ members, tripId, isLeader, leaderId }: CrewListProps)
       {members.map((member) => {
         const { user, role } = member
         const displayName = formatPaddlerName(user)
-        const canRemove = isLeader && tripId && user.id && user.id !== leaderId
+        const canRemoveMember = canRemove && tripId && user.id && user.id !== leaderId
 
         return (
           <ListRow key={member.id} className="flex items-center gap-3 py-2">
@@ -41,7 +42,7 @@ export function CrewList({ members, tripId, isLeader, leaderId }: CrewListProps)
             >
               {roleLabel[role]}
             </span>
-            {canRemove && (
+            {canRemoveMember && (
               <RemoveMemberButton tripId={tripId} userId={user.id!} displayName={displayName} />
             )}
           </ListRow>
