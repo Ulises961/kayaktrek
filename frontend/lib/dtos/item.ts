@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { GearTypeSchema } from "./gear-type"
 import { ItemCategorySchema } from "./item-category"
 
 // Item = personal gear, owned by a user (no inventory_id). A user's gear
@@ -15,6 +16,8 @@ export const ItemSchema = z.object({
   checked: z.boolean().nullish(),
   status: ItemStatusSchema.nullish(),
   category: ItemCategorySchema.nullish(),
+  // What the item is (M44). Decides which group requirements it can cover; written as `gearTypeId`.
+  gearType: GearTypeSchema.nullish(),
   // Trip-packing intent: auto-suggest this item onto future trips' private
   // packing lists. Null/false on custom items until the user opts in.
   defaultPack: z.boolean().nullish(),

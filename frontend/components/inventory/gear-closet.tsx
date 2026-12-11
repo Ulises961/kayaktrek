@@ -5,8 +5,11 @@ import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
 import type { Item } from "@/lib/dtos/item"
 import type { ItemCategory } from "@/lib/dtos/item-category"
+import type { GearType } from "@/lib/dtos/gear-type"
 import { createItem } from "@/lib/inventory/actions"
 import { ItemRow } from "@/components/inventory/item-row"
+import { GearTypeSelect } from "@/components/inventory/gear-type-select"
+import { NativeSelect } from "@/components/common/form-field"
 import { ctaButtonClass } from "@/components/common/button-roles"
 import { SectionLabel } from "@/components/common/section-label"
 import { Button } from "@/components/ui/button"
@@ -17,6 +20,8 @@ import { PocketKnifeIcon } from "lucide-react"
 interface GearClosetProps {
   items: Item[]
   categories: ItemCategory[]
+  /** What a piece of gear can be (M44): it decides the group requirements it can cover. */
+  gearTypes: GearType[]
 }
 
 const UNCATEGORISED = "__none__"
@@ -40,12 +45,13 @@ function groupByCategory(items: Item[], categories: ItemCategory[]): CategoryGro
   return groups.filter((g) => g.items.length > 0)
 }
 
-export function GearCloset({ items, categories }: GearClosetProps) {
+export function GearCloset({ items, categories, gearTypes }: GearClosetProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [filter, setFilter] = useState<string>("all")
   const [name, setName] = useState("")
   const [categoryId, setCategoryId] = useState<string>("")
+  const [gearTypeId, setGearTypeId] = useState<string>("")
   const [error, setError] = useState<string | null>(null)
 
   const groups = useMemo(() => {
@@ -59,10 +65,16 @@ export function GearCloset({ items, categories }: GearClosetProps) {
     if (!trimmed) return
     setError(null)
     startTransition(async () => {
-      const result = await createItem({ name: trimmed, categoryId: categoryId || undefined })
+      // A type carries its own category, which the server takes from it.
+      const result = await createItem({
+        name: trimmed,
+        categoryId: gearTypeId ? undefined : categoryId || undefined,
+        gearTypeId: gearTypeId || undefined,
+      })
       if (result.success) {
         setName("")
         setCategoryId("")
+        setGearTypeId("")
         router.refresh()
       } else {
         setError(result.error)
@@ -86,19 +98,30 @@ export function GearCloset({ items, categories }: GearClosetProps) {
           disabled={isPending}
           className="sm:max-w-xs"
         />
-        <select
-          value={categoryId}
-          onChange={(e) => setCategoryId(e.target.value)}
+        <GearTypeSelect
+          aria-label="Gear type"
+          gearTypes={gearTypes}
+          value={gearTypeId}
+          onChange={setGearTypeId}
           disabled={isPending}
-          className="border-input bg-background h-9 rounded-md border px-3 text-sm"
-        >
-          <option value="">No category</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+          className="sm:max-w-[12rem]"
+        />
+        {!gearTypeId && (
+          <NativeSelect
+            aria-label="Category"
+            value={categoryId}
+            onChange={(e) => setCategoryId(e.target.value)}
+            disabled={isPending}
+            className="sm:w-auto"
+          >
+            <option value="">No category</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </NativeSelect>
+        )}
         <Button
           type="submit"
           size="sm"
@@ -135,7 +158,7 @@ export function GearCloset({ items, categories }: GearClosetProps) {
                 <SectionLabel>{group.label}</SectionLabel>
                 <ul className="flex flex-col">
                   {group.items.map((item) => (
-                    <ItemRow key={item.id} item={item} />
+                    <ItemRow key={item.id} item={item} gearTypes={gearTypes} />
                   ))}
                 </ul>
               </section>
