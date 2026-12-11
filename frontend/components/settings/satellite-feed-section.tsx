@@ -5,6 +5,7 @@ import { SatelliteDishIcon, TrashIcon } from "lucide-react"
 import { useState, useTransition } from "react"
 import { Controller, useForm, useWatch } from "react-hook-form"
 
+import { destructiveEchoClass } from "@/components/common/button-roles"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -89,6 +90,7 @@ export function SatelliteFeedSection({ feeds }: SatelliteFeedSectionProps) {
               <Button
                 variant="outline"
                 size="sm"
+                className={destructiveEchoClass}
                 disabled={isPending}
                 onClick={() => handleDelete(feed.id)}
               >

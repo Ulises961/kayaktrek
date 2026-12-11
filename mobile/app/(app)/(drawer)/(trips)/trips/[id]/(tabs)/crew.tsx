@@ -251,7 +251,7 @@ export default function CrewScreen() {
                             disabled={actioningId === member.user.id}
                             onPress={() => member.user.id && void remove(member.user.id)}
                           >
-                            <UserMinusIcon size={16} color={lightTokens.destructive} />
+                            <UserMinusIcon size={16} color={lightTokens.mutedForeground} />
                           </Button>
                         )}
                       </Row>

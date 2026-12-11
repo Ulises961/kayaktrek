@@ -52,7 +52,7 @@ export function CloseDayCard({ tripId }: { tripId: string }) {
             <Text className={outcome.kind === "refused" ? "text-sm text-destructive" : "text-base"}>{outcome.text}</Text>
           )}
         </Stack>
-        <Button variant="outline" disabled={pending} onPress={confirm}>
+        <Button variant="live" disabled={pending} onPress={confirm}>
           Close day
         </Button>
       </CardContent>
