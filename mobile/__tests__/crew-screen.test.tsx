@@ -1,4 +1,5 @@
-import { fireEvent, render, waitFor } from "@testing-library/react-native"
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native"
+import { Alert } from "react-native"
 
 import { WithCachedSurfaces } from "../test-utils/cached-surfaces"
 import { OFFLINE_ERROR_MESSAGE } from "../lib/api/client"
@@ -59,9 +60,16 @@ function tripWith(overrides: Partial<{ travellers: unknown[]; pendingTravellers:
   return {
     id: "trip-1",
     destination: "Costa Brava",
+    state: TRIP_STATE.BUILDING,
     travellers: overrides.travellers ?? [LEADER, CREW],
     pendingTravellers: overrides.pendingTravellers ?? [],
   }
+}
+
+// The buttons of the confirmation Alert the screen raised, by what they say.
+function answerOf(alertSpy: jest.SpyInstance, text: string) {
+  const buttons = alertSpy.mock.calls[0][2] as { text: string; style?: string; onPress?: () => void }[]
+  return buttons.find((button) => button.text === text)
 }
 
 beforeEach(() => {
@@ -83,11 +91,26 @@ describe("CrewScreen — departures", () => {
     mockGetSession.mockResolvedValue({ userId: "leader-1" })
     mockGetTrip.mockResolvedValue({ ...tripWith({}), state: TRIP_STATE.HAPPENING })
 
-    const { findByTestId, queryByTestId } = await render(<CrewScreen />, { wrapper: WithCachedSurfaces })
+    const { findByTestId, getByTestId, queryByTestId } = await render(<CrewScreen />, { wrapper: WithCachedSurfaces })
 
-    expect(await findByTestId("departure-open-m-crew")).toBeTruthy()
+    await fireEvent.press(await findByTestId("crew-m-crew-edit"))
+
+    expect(getByTestId("departure-note-m-crew")).toBeTruthy()
     // Never the leader's own row.
-    expect(queryByTestId("departure-open-m-leader")).toBeNull()
+    expect(queryByTestId("crew-m-leader-edit")).toBeNull()
+  })
+
+  // Removing someone from a trip under way would take them off the float plan the
+  // shore contact is reading; a departure keeps them on it, marked as off the water.
+  it("offers no Remove on a trip under way", async () => {
+    ;(isTripLeader as jest.Mock).mockResolvedValue(true)
+    mockGetSession.mockResolvedValue({ userId: "leader-1" })
+    mockGetTrip.mockResolvedValue({ ...tripWith({}), state: TRIP_STATE.HAPPENING })
+
+    const { findByTestId, queryByTestId } = await render(<CrewScreen />, { wrapper: WithCachedSurfaces })
+    await fireEvent.press(await findByTestId("crew-m-crew-edit"))
+
+    expect(queryByTestId("crew-m-crew-delete")).toBeNull()
   })
 
   it("offers it offline too, from the synced crew", async () => {
@@ -99,9 +122,10 @@ describe("CrewScreen — departures", () => {
     ])
     ;(loadTripListCache as jest.Mock).mockResolvedValue([{ id: "trip-1", state: TRIP_STATE.HAPPENING }])
 
-    const { findByTestId } = await render(<CrewScreen />, { wrapper: WithCachedSurfaces })
+    const { findByTestId, getByTestId } = await render(<CrewScreen />, { wrapper: WithCachedSurfaces })
 
-    expect(await findByTestId("departure-open-m-crew")).toBeTruthy()
+    await fireEvent.press(await findByTestId("crew-m-crew-edit"))
+    expect(getByTestId("departure-note-m-crew")).toBeTruthy()
   })
 
   it("shows a paddler who has left", async () => {
@@ -117,15 +141,26 @@ describe("CrewScreen — departures", () => {
     expect(await findByText("Evacuated")).toBeTruthy()
   })
 
-  it("offers nothing on a trip that hasn't started", async () => {
+  it("offers no departure on a trip that hasn't started", async () => {
     ;(isTripLeader as jest.Mock).mockResolvedValue(true)
     mockGetSession.mockResolvedValue({ userId: "leader-1" })
     mockGetTrip.mockResolvedValue({ ...tripWith({}), state: TRIP_STATE.BUILDING })
 
+    const { findByTestId, queryByTestId } = await render(<CrewScreen />, { wrapper: WithCachedSurfaces })
+    await fireEvent.press(await findByTestId("crew-m-crew-edit"))
+
+    expect(queryByTestId("departure-note-m-crew")).toBeNull()
+  })
+
+  it("offers nothing to change once the trip is past", async () => {
+    ;(isTripLeader as jest.Mock).mockResolvedValue(true)
+    mockGetSession.mockResolvedValue({ userId: "leader-1" })
+    mockGetTrip.mockResolvedValue({ ...tripWith({}), state: TRIP_STATE.PAST })
+
     const { findByText, queryByTestId } = await render(<CrewScreen />, { wrapper: WithCachedSurfaces })
     await findByText("Cara Crew")
 
-    expect(queryByTestId("departure-open-m-crew")).toBeNull()
+    expect(queryByTestId("crew-m-crew-edit")).toBeNull()
   })
 })
 
@@ -192,24 +227,31 @@ describe("CrewScreen", () => {
     })
   })
 
-  it("lets the leader remove a crew member but not the leader", async () => {
+  it("lets the leader remove a crew member, once confirmed, but not the leader", async () => {
     mockGetSession.mockResolvedValue({ userId: "leader-1" })
-    mockGetTrip.mockResolvedValue(tripWith({}))
+    mockGetTrip
+      .mockResolvedValueOnce(tripWith({}))
+      .mockResolvedValue(tripWith({ travellers: [LEADER] }))
     mockRemoveMember.mockResolvedValue(undefined)
+    const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {})
 
-    const { findByText, getAllByLabelText, queryByLabelText } = await render(<CrewScreen />, { wrapper: WithCachedSurfaces })
-    await findByText("Cara Crew")
-
-    // Only the non-leader row exposes a remove control.
-    const removeButtons = getAllByLabelText(/remove/i)
-    expect(removeButtons).toHaveLength(1)
-
-    await fireEvent.press(removeButtons[0])
-
-    await waitFor(() => {
-      expect(mockRemoveMember).toHaveBeenCalledWith("trip-1", "crew-1")
+    const { findByText, getByTestId, queryByTestId, queryByText } = await render(<CrewScreen />, {
+      wrapper: WithCachedSurfaces,
     })
-    expect(queryByLabelText(/remove.*lea der/i)).toBeNull()
+    await findByText("Cara Crew")
+    // Only the non-leader row offers a pencil.
+    expect(queryByTestId("crew-m-leader-edit")).toBeNull()
+
+    await fireEvent.press(getByTestId("crew-m-crew-edit"))
+    await fireEvent.press(getByTestId("crew-m-crew-delete"))
+    expect(mockRemoveMember).not.toHaveBeenCalled()
+    await act(async () => {
+      answerOf(alertSpy, "Remove")?.onPress?.()
+    })
+
+    expect(mockRemoveMember).toHaveBeenCalledWith("trip-1", "crew-1")
+    await waitFor(() => expect(queryByText("Cara Crew")).toBeNull())
+    alertSpy.mockRestore()
   })
 
   it("surfaces a thrown error from the initial load", async () => {
@@ -264,16 +306,18 @@ describe("CrewScreen — cached crew", () => {
   // Membership changes and invitations need the server, and pending invitations
   // are not cached — so the cached view is the list itself, read-only.
   it("offers no invite or remove while showing the cached crew", async () => {
+    ;(isTripLeader as jest.Mock).mockResolvedValue(true)
     mockGetTrip.mockRejectedValue(new Error(OFFLINE_ERROR_MESSAGE))
     mockGetSession.mockResolvedValue({ userId: "leader-1" })
     mockLoadOfflineCrew.mockResolvedValue(CACHED)
+    ;(loadTripListCache as jest.Mock).mockResolvedValue([{ id: "trip-1", state: TRIP_STATE.BUILDING }])
 
-    const { findByText, queryByText, queryByLabelText } = await render(<CrewScreen />, {
+    const { findByText, queryByText, queryByTestId } = await render(<CrewScreen />, {
       wrapper: WithCachedSurfaces,
     })
     await findByText("Lea Der")
 
     expect(queryByText("Invite a buddy")).toBeNull()
-    expect(queryByLabelText("Remove Cara Crew")).toBeNull()
+    expect(queryByTestId("crew-m-crew-edit")).toBeNull()
   })
 })

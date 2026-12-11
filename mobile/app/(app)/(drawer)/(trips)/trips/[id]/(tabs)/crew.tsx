@@ -1,12 +1,11 @@
 import { Stack as RouterStack, useLocalSearchParams } from "expo-router"
-import { UserMinusIcon, UsersIcon, XIcon } from "lucide-react-native"
+import { UsersIcon, XIcon } from "lucide-react-native"
 import { useCallback, useEffect, useState } from "react"
 import { ActivityIndicator, ScrollView } from "react-native"
 
 import type { ConnectionUser } from "@shared/dtos/connection"
 import { TRIP_STATE, type Trip, type TripState } from "@shared/dtos/trip"
 import type { OfflineCrewMember } from "@mobile/lib/db/offline-float-plan"
-import { formatPaddlerName } from "@shared/user/format"
 import { lightTokens } from "@shared/tokens"
 
 import { isOfflineError } from "@mobile/lib/api/client"
@@ -19,7 +18,6 @@ import {
   removeMember,
 } from "@mobile/lib/trips/actions"
 import { Avatar } from "@mobile/components/ui/avatar"
-import { Badge } from "@mobile/components/ui/badge"
 import { Button } from "@mobile/components/ui/button"
 import { Card, CardContent } from "@mobile/components/ui/card"
 import { EmptyPanel } from "@mobile/components/ui/empty-panel"
@@ -31,7 +29,7 @@ import { loadTripListCache } from "@mobile/lib/db/trip-list-cache"
 import { isTripLeader } from "@mobile/lib/db/trip-role"
 import { useQueuedChanges } from "@mobile/lib/network/queued-changes"
 import { applyPendingDepartures } from "@mobile/lib/trips/pending-departures"
-import { CrewDeparture } from "@mobile/components/trips/crew-departure"
+import { CrewMemberCard } from "@mobile/components/trips/crew-member-card"
 import { Row, Screen, Stack } from "@mobile/components/ui/layout"
 import { SectionLabel } from "@mobile/components/ui/section-label"
 import { Text } from "@mobile/components/ui/text"
@@ -117,12 +115,16 @@ export default function CrewScreen() {
 
   const isShowingCache = !trip && cachedCrew !== null
   const travellers = applyPendingDepartures<CrewRow>(id, trip?.travellers ?? cachedCrew ?? [], pending)
-  const canRecordDepartures = leadsTrip && (trip?.state ?? cachedTripState) === TRIP_STATE.HAPPENING
+  const tripState = trip?.state ?? cachedTripState
+  const canRecordDepartures = leadsTrip && tripState === TRIP_STATE.HAPPENING
   const pendingTravellers = trip?.pendingTravellers ?? []
   const leader = travellers.find((m) => m.role === "leader")
   // Not offered from the cache: inviting and removing crew need the server.
   const isLeader =
     !isShowingCache && !!currentUserId && !!leader && leader.user.id === currentUserId
+  // Only while the trip is planned. Under way, a departure is recorded instead: removing
+  // someone would take them off the float plan the shore contact is reading.
+  const canRemoveCrew = isLeader && tripState === TRIP_STATE.BUILDING
 
   async function loadBuddies() {
     setInviteOpen(true)
@@ -169,16 +171,10 @@ export default function CrewScreen() {
     }
   }
 
+  // Throws on failure: the member's card shows why, beside the Remove that was pressed.
   async function remove(userId: string) {
-    setActioningId(userId)
-    try {
-      await removeMember(id, userId)
-      await load()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to remove member.")
-    } finally {
-      setActioningId(null)
-    }
+    await removeMember(id, userId)
+    await load()
   }
 
   // Offline is the expected state at sea, not a fault: the banner says it, and
@@ -230,39 +226,19 @@ export default function CrewScreen() {
           ) : (
             <Stack className="gap-2">
               {travellers.map((member) => {
-                const displayName = formatPaddlerName(member.user)
-                const canRemove = isLeader && member.user.id && member.user.id !== leader?.user.id
+                const userId = member.user.id
+                const isLeaderRow = member.role === "leader"
                 return (
-                  <Card key={member.id}>
-                    <CardContent>
-                      <Row className="items-center gap-3">
-                        <Avatar name={member.user.name} surname={member.user.surname} size={36} />
-                        <Text className="flex-1 font-medium" numberOfLines={1}>
-                          {displayName}
-                        </Text>
-                        <Badge variant={member.role === "leader" ? "default" : "secondary"}>
-                          {member.role === "leader" ? "Leader" : "Crew"}
-                        </Badge>
-                        {canRemove && (
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            accessibilityLabel={`Remove ${displayName}`}
-                            disabled={actioningId === member.user.id}
-                            onPress={() => member.user.id && void remove(member.user.id)}
-                          >
-                            <UserMinusIcon size={16} color={lightTokens.mutedForeground} />
-                          </Button>
-                        )}
-                      </Row>
-                      <CrewDeparture
-                        tripId={id}
-                        member={member}
-                        name={displayName}
-                        canRecord={canRecordDepartures && member.role !== "leader"}
-                      />
-                    </CardContent>
-                  </Card>
+                  <CrewMemberCard
+                    key={member.id}
+                    tripId={id}
+                    member={member}
+                    mayRemove={canRemoveCrew && !isLeaderRow && Boolean(userId)}
+                    mayRecordDeparture={canRecordDepartures && !isLeaderRow}
+                    onRemove={async () => {
+                      if (userId) await remove(userId)
+                    }}
+                  />
                 )
               })}
             </Stack>

@@ -6,9 +6,10 @@ import { todayIso } from "@shared/utils/date"
 
 import { Button } from "../ui/button"
 import { DateField } from "../ui/date-field"
+import { useEditableSave } from "../ui/editable-card"
 import { Input } from "../ui/input"
 import { Label } from "../ui/label"
-import { Row, Stack } from "../ui/layout"
+import { Stack } from "../ui/layout"
 import { Text } from "../ui/text"
 
 type TripFormValues = {
@@ -45,27 +46,10 @@ function toTripFields(values: TripFormValues, editing: boolean): TripFields {
   }
 }
 
-// The trip's own details: where, when and a note. Difficulty is derived from the
-// itinerary on the server, and the route is built on the itinerary screen, so
-// neither is asked for here. Dates are chosen from the phone's calendar dialog.
-export function TripForm({
-  submitLabel,
-  submitting,
-  error,
-  onSubmit,
-  initial,
-  onCancel,
-}: {
-  submitLabel: string
-  submitting: boolean
-  error: string | null
-  onSubmit: (fields: TripFields) => void
-  /** The trip being edited. Absent for a new one. */
-  initial?: TripFields
-  onCancel?: () => void
-}) {
+// What the trip's fields hold while they are being filled in, for a new trip (no `initial`) or
+// one being edited.
+function useTripFormValues(initial?: TripFields) {
   const [values, setValues] = useState<TripFormValues>(() => toValues(initial))
-  const [missingEnd, setMissingEnd] = useState(false)
   const editing = initial !== undefined
 
   function set<K extends keyof TripFormValues>(key: K, value: TripFormValues[K]) {
@@ -80,20 +64,25 @@ export function TripForm({
       dateFrom: iso,
       dateTo: endDateAfterStartChange(iso, prev.dateTo) || null,
     }))
-    setMissingEnd(false)
   }
 
-  function submit() {
-    // A trip that had an end and has lost it to a later start must be given its new one:
-    // sending the start alone would be checked against the old end and refused.
-    if (initial?.dateTo && !values.dateTo) {
-      setMissingEnd(true)
-      return
-    }
-    setMissingEnd(false)
-    onSubmit(toTripFields(values, editing))
+  // What is sent. A trip that had an end and has lost it to a later start must be given its new
+  // one: sending the start alone would be checked against the old end and refused.
+  function collect(): TripFields {
+    if (initial?.dateTo && !values.dateTo) throw new Error("Choose the new end date.")
+    return toTripFields(values, editing)
   }
 
+  return { values, editing, set, setStart, collect }
+}
+
+type TripFormState = ReturnType<typeof useTripFormValues>
+
+// The trip's own details: where, when and a note. Difficulty is derived from the
+// itinerary on the server, and the route is built on the itinerary screen, so
+// neither is asked for here. Dates are chosen from the phone's calendar dialog.
+function TripFormFields({ form }: { form: TripFormState }) {
+  const { values, editing, set, setStart } = form
   return (
     <Stack className="gap-4">
       <Stack className="gap-1.5">
@@ -120,10 +109,7 @@ export function TripForm({
         <Label>End date</Label>
         <DateField
           value={values.dateTo}
-          onChange={(iso) => {
-            set("dateTo", iso)
-            setMissingEnd(false)
-          }}
+          onChange={(iso) => set("dateTo", iso)}
           min={values.dateFrom ?? (editing ? undefined : todayIso())}
           placeholder="Choose an end date"
           testID="trip-form-date-to"
@@ -141,28 +127,52 @@ export function TripForm({
           className="h-24 py-2"
         />
       </Stack>
-      {(missingEnd || error) && (
+    </Stack>
+  )
+}
+
+/** The fields of an existing trip, for the card that edits it: its Save sends `onSave` what they hold. */
+export function TripEditFields({
+  initial,
+  onSave,
+}: {
+  initial: TripFields
+  onSave: (fields: TripFields) => Promise<void>
+}) {
+  const form = useTripFormValues(initial)
+  useEditableSave(() => onSave(form.collect()))
+  return <TripFormFields form={form} />
+}
+
+/** The form for a new trip, with its own button: there is no card to hold one yet. */
+export function TripForm({
+  submitLabel,
+  submitting,
+  error,
+  onSubmit,
+}: {
+  submitLabel: string
+  submitting: boolean
+  error: string | null
+  onSubmit: (fields: TripFields) => void
+}) {
+  const form = useTripFormValues()
+  return (
+    <Stack className="gap-4">
+      <TripFormFields form={form} />
+      {error && (
         <Text className="text-sm text-destructive" testID="trip-form-error">
-          {missingEnd ? "Choose the new end date." : error}
+          {error}
         </Text>
       )}
-      <Row className="gap-2">
-        {onCancel && (
-          <Button variant="outline" className="flex-1" disabled={submitting} onPress={onCancel} testID="trip-form-cancel">
-            Cancel
-          </Button>
-        )}
-        {/* Structure for both create and edit: the "New trip" that opens the create form is
-            the CTA, as on web. */}
-        <Button
-          className="flex-1"
-          disabled={submitting}
-          onPress={submit}
-          testID="trip-form-submit"
-        >
-          {submitting ? "Saving…" : submitLabel}
-        </Button>
-      </Row>
+      {/* Structure, not CTA: the New trip that opened this form was the CTA, as on web. */}
+      <Button
+        disabled={submitting}
+        onPress={() => onSubmit(form.collect())}
+        testID="trip-form-submit"
+      >
+        {submitting ? "Saving…" : submitLabel}
+      </Button>
     </Stack>
   )
 }

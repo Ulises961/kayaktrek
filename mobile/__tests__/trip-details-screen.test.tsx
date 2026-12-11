@@ -189,7 +189,7 @@ describe("TripDetailsScreen", () => {
       await fireEvent.press(getByTestId("trip-edit"))
 
       await fireEvent.changeText(getByDisplayValue("Costa Brava"), "Cap de Creus")
-      await fireEvent.press(getByTestId("trip-form-submit"))
+      await fireEvent.press(getByTestId("trip-save"))
 
       await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
       expect(mockUpdateTrip).toHaveBeenCalledWith("trip-1", {
@@ -198,7 +198,7 @@ describe("TripDetailsScreen", () => {
         dateFrom: "2026-06-10",
         dateTo: "2026-06-16",
       })
-      await waitFor(() => expect(queryByTestId("trip-form-submit")).toBeNull())
+      await waitFor(() => expect(queryByTestId("trip-save")).toBeNull())
       expect(getByTestId("trip-edit")).toBeTruthy()
     })
 
@@ -208,12 +208,12 @@ describe("TripDetailsScreen", () => {
       const { getByTestId, findByTestId } = await renderDetails()
       await fireEvent.press(getByTestId("trip-edit"))
 
-      await fireEvent.press(getByTestId("trip-form-submit"))
+      await fireEvent.press(getByTestId("trip-save"))
 
-      expect((await findByTestId("trip-form-error")).props.children).toBe(
+      expect((await findByTestId("trip-error")).props.children).toBe(
         "date_to must be on or after date_from",
       )
-      expect(getByTestId("trip-form-submit")).toBeTruthy()
+      expect(getByTestId("trip-save")).toBeTruthy()
       expect(reload).not.toHaveBeenCalled()
     })
 
@@ -226,9 +226,9 @@ describe("TripDetailsScreen", () => {
       const { getByTestId, findByTestId } = await renderDetails()
       await fireEvent.press(getByTestId("trip-edit"))
 
-      await fireEvent.press(getByTestId("trip-form-submit"))
+      await fireEvent.press(getByTestId("trip-save"))
 
-      expect((await findByTestId("trip-form-error")).props.children).toBe(
+      expect((await findByTestId("trip-error")).props.children).toBe(
         "End date must be on or after the start date.",
       )
     })
@@ -239,10 +239,10 @@ describe("TripDetailsScreen", () => {
       await fireEvent.press(getByTestId("trip-edit"))
       await fireEvent.changeText(getByDisplayValue("Costa Brava"), "Elsewhere")
 
-      await fireEvent.press(getByTestId("trip-form-cancel"))
+      await fireEvent.press(getByTestId("trip-cancel"))
 
       expect(mockUpdateTrip).not.toHaveBeenCalled()
-      expect(queryByTestId("trip-form-submit")).toBeNull()
+      expect(queryByTestId("trip-save")).toBeNull()
       expect(getByText(formatDateRange("2026-06-10", "2026-06-16"))).toBeTruthy()
     })
   })

@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react-native"
 
-import { ShoreContactForm } from "../shore-contact-form"
+import { EditableCard } from "../../ui/editable-card"
+import { Text } from "../../ui/text"
+import { ShoreContactFields } from "../shore-contact-form"
 
 const contact = {
   shoreContactName: "Ana Ruiz",
@@ -9,18 +11,27 @@ const contact = {
   shoreContactRelationship: "Sister",
 }
 
-async function renderForm(props: Partial<React.ComponentProps<typeof ShoreContactForm>> = {}) {
-  const onSubmit = jest.fn()
-  const onCancel = jest.fn()
+// The fields as the Float plan tab shows them: inside the card whose Save sends them.
+async function renderFields(initial: typeof contact | null = contact) {
+  const onSave = jest.fn().mockResolvedValue(undefined)
   await render(
-    <ShoreContactForm initial={contact} submitting={false} error={null} onSubmit={onSubmit} onCancel={onCancel} {...props} />,
+    <EditableCard
+      testID="shore-contact"
+      title="Shore contact"
+      editLabel="Edit shore contact"
+      canEdit
+      form={<ShoreContactFields initial={initial} onSave={onSave} />}
+    >
+      <Text>Read</Text>
+    </EditableCard>,
   )
-  return { onSubmit, onCancel }
+  await fireEvent.press(screen.getByTestId("shore-contact-edit"))
+  return { onSave }
 }
 
-describe("ShoreContactForm", () => {
+describe("ShoreContactFields", () => {
   it("starts from the contact on file", async () => {
-    await renderForm()
+    await renderFields()
 
     expect(screen.getByDisplayValue("Ana Ruiz")).toBeTruthy()
     expect(screen.getByDisplayValue("+34 600 000 000")).toBeTruthy()
@@ -29,19 +40,19 @@ describe("ShoreContactForm", () => {
   })
 
   it("starts empty when there is no contact yet", async () => {
-    await renderForm({ initial: null })
+    await renderFields(null)
 
     expect(screen.getByPlaceholderText("Name")).toBeTruthy()
     expect(screen.queryByDisplayValue("Ana Ruiz")).toBeNull()
   })
 
   it("sends the four fields, trimmed", async () => {
-    const { onSubmit } = await renderForm()
+    const { onSave } = await renderFields()
 
     await fireEvent.changeText(screen.getByDisplayValue("Ana Ruiz"), "  Ana R.  ")
-    await fireEvent.press(screen.getByTestId("shore-contact-submit"))
+    await fireEvent.press(screen.getByTestId("shore-contact-save"))
 
-    expect(onSubmit).toHaveBeenCalledWith({
+    expect(onSave).toHaveBeenCalledWith({
       shoreContactName: "Ana R.",
       shoreContactPhone: "+34 600 000 000",
       shoreContactEmail: "ana@example.com",
@@ -50,15 +61,15 @@ describe("ShoreContactForm", () => {
   })
 
   it("sends what is typed into each field when there was no contact", async () => {
-    const { onSubmit } = await renderForm({ initial: null })
+    const { onSave } = await renderFields(null)
 
     await fireEvent.changeText(screen.getByPlaceholderText("Name"), "Jo Shore")
     await fireEvent.changeText(screen.getByPlaceholderText("Phone"), "555 0100")
     await fireEvent.changeText(screen.getByPlaceholderText("Email"), "jo@example.com")
     await fireEvent.changeText(screen.getByPlaceholderText("Partner, family, friend…"), "Friend")
-    await fireEvent.press(screen.getByTestId("shore-contact-submit"))
+    await fireEvent.press(screen.getByTestId("shore-contact-save"))
 
-    expect(onSubmit).toHaveBeenCalledWith({
+    expect(onSave).toHaveBeenCalledWith({
       shoreContactName: "Jo Shore",
       shoreContactPhone: "555 0100",
       shoreContactEmail: "jo@example.com",
@@ -67,35 +78,11 @@ describe("ShoreContactForm", () => {
   })
 
   it("sends an emptied field as empty so the contact's detail can be removed", async () => {
-    const { onSubmit } = await renderForm()
+    const { onSave } = await renderFields()
 
     await fireEvent.changeText(screen.getByDisplayValue("Sister"), "")
-    await fireEvent.press(screen.getByTestId("shore-contact-submit"))
+    await fireEvent.press(screen.getByTestId("shore-contact-save"))
 
-    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ shoreContactRelationship: "" }))
-  })
-
-  it("shows the reason a save failed", async () => {
-    await renderForm({ error: "Enter a valid email address." })
-
-    expect(screen.getByTestId("shore-contact-error").props.children).toBe("Enter a valid email address.")
-  })
-
-  it("calls onCancel", async () => {
-    const { onCancel } = await renderForm()
-
-    await fireEvent.press(screen.getByTestId("shore-contact-cancel"))
-
-    expect(onCancel).toHaveBeenCalledTimes(1)
-  })
-
-  it("cannot be sent or cancelled twice while a save is under way", async () => {
-    const { onSubmit, onCancel } = await renderForm({ submitting: true })
-
-    await fireEvent.press(screen.getByTestId("shore-contact-submit"))
-    await fireEvent.press(screen.getByTestId("shore-contact-cancel"))
-
-    expect(onSubmit).not.toHaveBeenCalled()
-    expect(onCancel).not.toHaveBeenCalled()
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ shoreContactRelationship: "" }))
   })
 })
