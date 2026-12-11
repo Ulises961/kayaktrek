@@ -32,13 +32,21 @@ describe("gear cache", () => {
     )
 
     expect(await loadGearCache(database)).toEqual([
-      { id: "item-1", name: "Dry bag", status: "owned", categoryName: null, defaultPack: false },
+      {
+        id: "item-1",
+        name: "Dry bag",
+        status: "owned",
+        categoryName: null,
+        defaultPack: false,
+        gearType: null,
+      },
       {
         id: "item-2",
         name: "Spare paddle",
         status: "suggested",
         categoryName: null,
         defaultPack: false,
+        gearType: null,
       },
     ])
   })
@@ -70,6 +78,7 @@ describe("gear cache", () => {
         status: "owned",
         categoryName: "Storage",
         defaultPack: true,
+        gearType: null,
       },
     ])
   })
@@ -110,5 +119,32 @@ describe("gear cache", () => {
   it("returns an empty list when nothing has ever been cached", async () => {
     const database = createTestDatabase()
     expect(await loadGearCache(database)).toEqual([])
+  })
+
+  // M44: covering a requirement offline offers only gear of its type, and never personal gear,
+  // so the cache keeps what each item is.
+  it("carries the gear type Cover matches on", async () => {
+    const database = createTestDatabase()
+
+    await saveGearCache(
+      [
+        {
+          id: "item-1",
+          name: "Werner paddle",
+          status: "owned",
+          gearType: { id: "type-1", slug: "paddle", name: "Paddle", nature: "shareable" },
+        },
+        { id: "item-2", name: "Dry bag", status: "owned" },
+      ] as never,
+      database,
+    )
+
+    const cached = await loadGearCache(database)
+    expect(cached.find((item) => item.id === "item-1")?.gearType).toEqual({
+      slug: "paddle",
+      name: "Paddle",
+      nature: "shareable",
+    })
+    expect(cached.find((item) => item.id === "item-2")?.gearType).toBeNull()
   })
 })

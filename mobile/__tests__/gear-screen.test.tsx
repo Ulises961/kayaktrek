@@ -8,15 +8,20 @@ import { loadGearCache, saveGearCache } from "../lib/db/gear-cache"
 import {
   createItem,
   deleteItem,
+  getGearTypes,
   getItemCategories,
   getMyItems,
   setDefaultPack,
+  setItemGearType,
 } from "../lib/inventory/actions"
 import { useIsOffline } from "../lib/network/use-is-offline"
 
 jest.mock("../lib/inventory/actions", () => ({
   getMyItems: jest.fn(),
   getItemCategories: jest.fn(),
+  getGearTypes: jest.fn(),
+  createGearType: jest.fn(),
+  setItemGearType: jest.fn(),
   createItem: jest.fn(),
   setDefaultPack: jest.fn(),
   deleteItem: jest.fn(),
@@ -33,6 +38,8 @@ jest.mock("../lib/db/cache-freshness", () => ({
 
 const mockGetItems = getMyItems as jest.Mock
 const mockGetCategories = getItemCategories as jest.Mock
+const mockGetGearTypes = getGearTypes as jest.Mock
+const mockSetGearType = setItemGearType as jest.Mock
 const mockCreate = createItem as jest.Mock
 const mockSetDefault = setDefaultPack as jest.Mock
 const mockDelete = deleteItem as jest.Mock
@@ -40,11 +47,15 @@ const mockLoadGearCache = loadGearCache as jest.Mock
 const mockSaveGearCache = saveGearCache as jest.Mock
 const mockUseIsOffline = useIsOffline as jest.Mock
 
+const PADDLE_TYPE = { id: "type-paddle", slug: "paddle", name: "Paddle", nature: "shareable" }
+const DRYSUIT_TYPE = { id: "type-drysuit", slug: "drysuit", name: "Drysuit", nature: "personal" }
+
 const PADDLE = {
   id: "0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a01",
   name: "Werner Camano",
   defaultPack: true,
   category: { id: "0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4b01", slug: "paddling", name: "Paddling" },
+  gearType: PADDLE_TYPE,
 }
 const TENT = {
   id: "0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a02",
@@ -68,6 +79,7 @@ beforeEach(() => {
   jest.clearAllMocks()
   mockGetItems.mockResolvedValue([PADDLE, TENT, UNFILED])
   mockGetCategories.mockResolvedValue(CATEGORIES)
+  mockGetGearTypes.mockResolvedValue([PADDLE_TYPE, DRYSUIT_TYPE])
   mockLoadGearCache.mockResolvedValue([])
   mockSaveGearCache.mockResolvedValue(undefined)
   mockUseIsOffline.mockReturnValue(false)
@@ -239,6 +251,81 @@ describe("GearScreen", () => {
       await fireEvent.press(getByTestId("gear-add-submit"))
 
       await waitFor(() => expect(mockGetItems).toHaveBeenCalledTimes(2))
+    })
+  })
+
+  // M44: what a piece of gear is decides which requirement it can cover.
+  describe("gear types", () => {
+    it("adds gear of a chosen type, leaving its category to the type", async () => {
+      mockCreate.mockResolvedValue(undefined)
+
+      const { findByTestId, getByTestId, getByLabelText, getByText, queryByTestId } = await render(
+        <GearScreen />,
+        { wrapper: WithCachedSurfaces },
+      )
+      await fireEvent.press(await findByTestId("gear-add-open"))
+      await fireEvent.changeText(getByTestId("gear-name"), "Kokatat drysuit")
+      await fireEvent.press(getByLabelText("Gear type"))
+      // Personal gear is on offer here: My kit is where it goes.
+      await fireEvent.press(getByText(DRYSUIT_TYPE.name))
+      expect(queryByTestId(`gear-category-${TENT.category.slug}`)).toBeNull()
+      await fireEvent.press(getByTestId("gear-add-submit"))
+
+      await waitFor(() =>
+        expect(mockCreate).toHaveBeenCalledWith({
+          name: "Kokatat drysuit",
+          categoryId: null,
+          gearTypeId: DRYSUIT_TYPE.id,
+        }),
+      )
+    })
+
+    it("names the type beside a name that does not say it, and changes it", async () => {
+      mockSetGearType.mockResolvedValue(undefined)
+      const { findByLabelText, getByText } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
+
+      const paddleType = await findByLabelText(`Change the type of ${PADDLE.name}`)
+      expect(paddleType).toHaveTextContent(PADDLE_TYPE.name)
+
+      await fireEvent.press(paddleType)
+      await fireEvent.press(getByText("No type"))
+
+      await waitFor(() => expect(mockSetGearType).toHaveBeenCalledWith(PADDLE.id, null))
+      await waitFor(() => expect(mockGetItems).toHaveBeenCalledTimes(2))
+    })
+
+    it("shows nothing about the type when the name already says it", async () => {
+      mockGetItems.mockResolvedValue([{ ...PADDLE, name: "Spare paddle" }])
+      const { findByText, queryByLabelText, queryByText } = await render(<GearScreen />, {
+        wrapper: WithCachedSurfaces,
+      })
+
+      await findByText("Spare paddle")
+      expect(queryByLabelText("Change the type of Spare paddle")).toBeNull()
+      expect(queryByText(PADDLE_TYPE.name)).toBeNull()
+    })
+
+    it("asks an untyped item to be typed, and shows the server's refusal", async () => {
+      mockSetGearType.mockRejectedValue(new Error("Unknown gear type"))
+      // The tent alone, so "Paddle" on screen can only be the sheet's entry.
+      mockGetItems.mockResolvedValue([TENT])
+      const { findByLabelText, getByText, findByText } = await render(<GearScreen />, {
+        wrapper: WithCachedSurfaces,
+      })
+
+      const setType = await findByLabelText(`Set the type of ${TENT.name}`)
+      expect(setType).toHaveTextContent("Set type")
+      await fireEvent.press(setType)
+      await fireEvent.press(getByText(PADDLE_TYPE.name))
+
+      expect(await findByText("Unknown gear type")).toBeTruthy()
+    })
+
+    it("cannot change a type offline", async () => {
+      mockUseIsOffline.mockReturnValue(true)
+      const { findByLabelText } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
+
+      expect(await findByLabelText(`Change the type of ${PADDLE.name}`)).toBeDisabled()
     })
   })
 

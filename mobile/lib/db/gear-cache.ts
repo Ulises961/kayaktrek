@@ -3,6 +3,7 @@ import type { Database } from "nitromelondb"
 import type { Item } from "@shared/dtos/item"
 
 import { CACHE_KEY, markCacheFresh } from "./cache-freshness"
+import { type CachedGearType, gearTypeColumns, gearTypeFromColumns } from "./cached-gear-type"
 import { database as productionDatabase } from "./database"
 import { CachedGear } from "./models"
 
@@ -26,6 +27,8 @@ export type GearCardData = {
   status: string | null
   categoryName: string | null
   defaultPack: boolean
+  /** What the item is (M44): Cover matches on it offline as online. */
+  gearType: CachedGearType | null
 }
 
 function toGearCardData(item: Item): GearCardData {
@@ -37,6 +40,9 @@ function toGearCardData(item: Item): GearCardData {
     // Coerced rather than carried as nullable: absent must read as off, never
     // as "unknown" that a chip then renders indistinguishably from on.
     defaultPack: item.defaultPack ?? false,
+    gearType: item.gearType
+      ? { slug: item.gearType.slug, name: item.gearType.name, nature: item.gearType.nature }
+      : null,
   }
 }
 
@@ -58,6 +64,7 @@ export async function saveGearCache(items: Item[], database: Database = producti
             status: card.status,
             category_name: card.categoryName,
             default_pack: card.defaultPack,
+            ...gearTypeColumns(card.gearType),
           })
         })
     )
@@ -74,5 +81,6 @@ export async function loadGearCache(database: Database = productionDatabase): Pr
     status: row.status ?? null,
     categoryName: row.categoryName ?? null,
     defaultPack: row.defaultPack ?? false,
+    gearType: gearTypeFromColumns(row.gearTypeSlug, row.gearTypeName, row.gearTypeNature),
   }))
 }

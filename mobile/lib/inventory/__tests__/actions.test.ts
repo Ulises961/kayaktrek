@@ -1,20 +1,26 @@
-import { apiDelete, apiGet, apiPost } from "../../api/client"
+import { apiDelete, apiGet, apiPatch, apiPost } from "../../api/client"
 import {
   addRequirement,
   contributeItem,
+  createGearType,
+  createItem,
+  getGearTypes,
   getMyItems,
   removeRequirement,
+  setItemGearType,
   unclaimRequirement,
 } from "../actions"
 
 jest.mock("../../api/client", () => ({
   apiGet: jest.fn(),
   apiPost: jest.fn(),
+  apiPatch: jest.fn(),
   apiDelete: jest.fn(),
 }))
 
 const mockApiGet = apiGet as jest.Mock
 const mockApiPost = apiPost as jest.Mock
+const mockApiPatch = apiPatch as jest.Mock
 const mockApiDelete = apiDelete as jest.Mock
 
 const VALID_REQUIREMENT = { id: "01958f60-0000-7000-8000-000000000040", name: "First aid kit" }
@@ -23,6 +29,7 @@ const VALID_ITEM = { id: "01958f60-0000-7000-8000-000000000050", name: "Spare pa
 beforeEach(() => {
   mockApiGet.mockReset()
   mockApiPost.mockReset()
+  mockApiPatch.mockReset()
   mockApiDelete.mockReset()
 })
 
@@ -79,6 +86,86 @@ describe("contributeItem", () => {
   it("propagates a thrown 400 (item can't cover this requirement) error unchanged", async () => {
     mockApiPost.mockRejectedValue(new Error("itemId is required"))
     await expect(contributeItem("inv-1", "req-1", "")).rejects.toThrow("itemId is required")
+  })
+})
+
+const PADDLE = {
+  id: "01958f60-0000-7000-8000-000000000060",
+  slug: "paddle",
+  name: "Paddle",
+  nature: "shareable",
+}
+
+describe("getGearTypes", () => {
+  it("reads GET /api/gear-types through the gear type schema", async () => {
+    mockApiGet.mockResolvedValue([PADDLE])
+    expect(await getGearTypes()).toEqual([PADDLE])
+    expect(mockApiGet).toHaveBeenCalledWith("/api/gear-types")
+  })
+
+  it("throws at the Zod boundary on a type with no nature", async () => {
+    mockApiGet.mockResolvedValue([{ slug: "paddle", name: "Paddle" }])
+    await expect(getGearTypes()).rejects.toThrow()
+  })
+})
+
+describe("createGearType", () => {
+  it("posts the name and nature and returns the type the server answers with", async () => {
+    mockApiPost.mockResolvedValue(PADDLE)
+    expect(await createGearType({ name: "Paddle", nature: "shareable" })).toEqual(PADDLE)
+    expect(mockApiPost).toHaveBeenCalledWith("/api/gear-types/create", {
+      name: "Paddle",
+      nature: "shareable",
+    })
+  })
+
+  it("propagates the server's refusal unchanged", async () => {
+    mockApiPost.mockRejectedValue(new Error("A gear type needs a name"))
+    await expect(createGearType({ name: "", nature: "shareable" })).rejects.toThrow(
+      "A gear type needs a name",
+    )
+  })
+})
+
+describe("setItemGearType", () => {
+  it("patches the item's gearTypeId", async () => {
+    mockApiPatch.mockResolvedValue(undefined)
+    await setItemGearType("item-1", PADDLE.id)
+    expect(mockApiPatch).toHaveBeenCalledWith("/api/item/item-1", { gearTypeId: PADDLE.id })
+  })
+
+  it("sends null to clear it", async () => {
+    mockApiPatch.mockResolvedValue(undefined)
+    await setItemGearType("item-1", null)
+    expect(mockApiPatch).toHaveBeenCalledWith("/api/item/item-1", { gearTypeId: null })
+  })
+
+  it("propagates a thrown error unchanged", async () => {
+    mockApiPatch.mockRejectedValue(new Error("Unknown gear type"))
+    await expect(setItemGearType("item-1", "nope")).rejects.toThrow("Unknown gear type")
+  })
+})
+
+describe("gear type on create", () => {
+  it("sends the type with a new item", async () => {
+    mockApiPost.mockResolvedValue(undefined)
+    await createItem({ name: "Werner paddle", gearTypeId: PADDLE.id })
+    expect(mockApiPost).toHaveBeenCalledWith("/api/item/create", {
+      name: "Werner paddle",
+      categoryId: null,
+      gearTypeId: PADDLE.id,
+      status: null,
+    })
+  })
+
+  it("sends the type with a new requirement", async () => {
+    mockApiPost.mockResolvedValue(VALID_REQUIREMENT)
+    await addRequirement("inv-1", { name: "Second spare", gearTypeId: PADDLE.id })
+    expect(mockApiPost).toHaveBeenCalledWith("/api/inventory/inv-1/requirements", {
+      name: "Second spare",
+      category: undefined,
+      gearTypeId: PADDLE.id,
+    })
   })
 })
 
