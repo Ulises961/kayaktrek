@@ -67,11 +67,15 @@ export default function NewGearScreen() {
       onSubmit={() => void submit()}
       error={error}
       submitTestID="gear-add-submit"
+      before={
+        <>
+          {header}
+          {isOffline && (
+            <Text className="text-sm text-muted-foreground">Adding gear needs a connection.</Text>
+          )}
+        </>
+      }
     >
-      {header}
-      {isOffline && (
-        <Text className="text-sm text-muted-foreground">Adding gear needs a connection.</Text>
-      )}
       <Stack className="gap-1.5">
         <Label>Name</Label>
         <Input value={name} onChangeText={setName} placeholder="What is it?" testID="gear-name" />

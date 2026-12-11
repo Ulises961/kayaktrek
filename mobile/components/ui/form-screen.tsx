@@ -4,6 +4,7 @@ import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from "react-native
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { Button } from "./button"
+import { Card } from "./card"
 import { Screen } from "./layout"
 import { Text } from "./text"
 
@@ -18,7 +19,11 @@ import { Text } from "./text"
 // window resizes for the keyboard the overlap is zero and the view adds nothing.
 // `keyboardShouldPersistTaps` lets the first tap on a chip or a picker inside the fields land
 // instead of only closing the keyboard.
+//
+// The fields sit on one card, as a record's detail does (card by role); `before` is for what
+// speaks for the whole screen, such as an offline notice, and sits above the card.
 export function FormScreen({
+  before,
   children,
   submitLabel,
   submittingLabel,
@@ -28,6 +33,7 @@ export function FormScreen({
   error,
   submitTestID,
 }: {
+  before?: ReactNode
   children: ReactNode
   submitLabel: string
   submittingLabel?: string
@@ -52,7 +58,10 @@ export function FormScreen({
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
-          {children}
+          {before}
+          <Card className="gap-4" testID="form-card">
+            {children}
+          </Card>
         </ScrollView>
         <View
           className="gap-2 border-t border-border bg-background px-4 pt-3"

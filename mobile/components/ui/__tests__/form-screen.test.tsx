@@ -4,6 +4,12 @@ import { WithCachedSurfaces } from "../../../test-utils/cached-surfaces"
 import { FormScreen } from "../form-screen"
 import { Text } from "../text"
 
+function isInside(node: { parent: unknown } | null, ancestor: unknown) {
+  let current = node?.parent as { parent: unknown } | null
+  while (current && current !== ancestor) current = current.parent as { parent: unknown } | null
+  return current !== null
+}
+
 // Every create or edit form is its own screen (M45): the fields scroll, the submit is
 // pinned full-width at the foot, and the header's back is the way out, so there is no
 // Cancel button.
@@ -21,6 +27,22 @@ describe("FormScreen", () => {
     expect(getByText("Create trip")).toBeTruthy()
     await fireEvent.press(getByTestId("submit"))
     expect(onSubmit).toHaveBeenCalledTimes(1)
+  })
+
+  // Card by role: the fields sit on one card, as a record's detail does, not loose on the
+  // page's background. A notice about the whole screen sits above the card, not on it.
+  it("puts the fields on a card, with a page notice above it", async () => {
+    const { getByTestId, getByText } = await render(
+      <FormScreen submitLabel="Save" onSubmit={jest.fn()} before={<Text>Offline notice</Text>}>
+        <Text>Field</Text>
+      </FormScreen>,
+      { wrapper: WithCachedSurfaces },
+    )
+
+    const card = getByTestId("form-card")
+    expect(isInside(getByText("Field"), card)).toBe(true)
+    expect(isInside(getByText("Offline notice"), card)).toBe(false)
+    expect(isInside(getByText("Offline notice"), getByTestId("form-scroll"))).toBe(true)
   })
 
   it("keeps the submit outside the scrolling fields, so it stays in view", async () => {

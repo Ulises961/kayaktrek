@@ -52,9 +52,9 @@ function toLogFields(values: LogFormValues): LogFields {
 // untouched by this form (create/update payloads never send it), matching
 // LogFieldsSchema not needing one for a manual entry (the M9i plan WP1).
 //
-// The form is its whole screen (M45): the fields scroll and the submit is pinned at the foot.
-// `before` renders above the fields (the screen's header, a notice); `children` below them
-// (the edit screen's Delete log).
+// The form is its whole screen (M45): the fields scroll on a card and the submit is pinned at
+// the foot. `before` renders above the card (the screen's header, a notice); `children` at the
+// card's foot, below the fields (the edit screen's Delete log).
 export function LogForm({
   initial,
   submitLabel,
@@ -88,8 +88,8 @@ export function LogForm({
       onSubmit={() => onSubmit(toLogFields(values))}
       error={error}
       submitTestID="log-form-submit"
+      before={before}
     >
-      {before}
       <Stack className="gap-1.5">
         <Label>Date</Label>
         <Input
