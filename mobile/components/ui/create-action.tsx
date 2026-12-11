@@ -4,13 +4,15 @@ import { PlusIcon } from "lucide-react-native"
 import { lightTokens } from "@shared/tokens"
 
 import { Button } from "./button"
+import { Row } from "./layout"
 
-// A list screen's create button, rendered from its header's `headerRight` (M45). Web puts a
-// small CTA to the right of every list page's title; on a phone the title is in the native
-// header, so the button sits there too. One place and one look on every list screen.
+// A list screen's create button (M45), on its own row at the top of the page: under the
+// header, above the content, right-aligned, as web's sits right of the page title. It stays
+// put while the list scrolls under it. In the native header it read as navigation chrome,
+// detached from the page it creates into.
 //
 // `href` for a create flow that is its own route, `onPress` for anything else.
-export function HeaderAction({
+export function CreateAction({
   label,
   href,
   onPress,
@@ -35,10 +37,15 @@ export function HeaderAction({
       {label}
     </Button>
   )
-  if (!href || disabled) return button
   return (
-    <Link href={href} asChild>
-      {button}
-    </Link>
+    <Row className="justify-end px-4 pt-3">
+      {href && !disabled ? (
+        <Link href={href} asChild>
+          {button}
+        </Link>
+      ) : (
+        button
+      )}
+    </Row>
   )
 }

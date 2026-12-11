@@ -106,6 +106,67 @@ beforeEach(() => {
   mockReadCachedAt.mockResolvedValue(new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString())
 })
 
+// M45: two tabs. Buddies opens first, with the search bar on top of the list; the
+// blocklist is its own tab.
+describe("PaddlersScreen — layout", () => {
+  it("opens on the buddies, with the search bar above them and no Search tab", async () => {
+    mockListConnections.mockResolvedValue([ACCEPTED])
+
+    const { findByText, getByPlaceholderText, queryByText } = await render(<PaddlersScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+
+    expect(await findByText("@cy")).toBeTruthy()
+    expect(getByPlaceholderText("Search paddlers")).toBeTruthy()
+    expect(queryByText("Search")).toBeNull()
+  })
+
+  it("says so with a panel when a search finds nobody", async () => {
+    mockSearchPaddlers.mockResolvedValue({ items: [], total: 0, page: 1, pages: 0 })
+
+    const { getByPlaceholderText, findByText } = await render(<PaddlersScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+    await fireEvent.changeText(getByPlaceholderText("Search paddlers"), "nobody")
+    await fireEvent(getByPlaceholderText("Search paddlers"), "submitEditing")
+
+    expect(await findByText("No paddlers found")).toBeTruthy()
+  })
+
+  it("shows the buddies again once the search is cleared", async () => {
+    mockListConnections.mockResolvedValue([ACCEPTED])
+    mockSearchPaddlers.mockResolvedValue({
+      items: [{ id: "ada-id", username: "ada", name: "Ada", relationship: "none" }],
+      total: 1,
+      page: 1,
+      pages: 1,
+    })
+
+    const { getByPlaceholderText, findByText, queryByText } = await render(<PaddlersScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+    await findByText("@cy")
+    await fireEvent.changeText(getByPlaceholderText("Search paddlers"), "ada")
+    await fireEvent(getByPlaceholderText("Search paddlers"), "submitEditing")
+    expect(await findByText("@ada")).toBeTruthy()
+    expect(queryByText("@cy")).toBeNull()
+
+    await fireEvent.changeText(getByPlaceholderText("Search paddlers"), "")
+
+    expect(await findByText("@cy")).toBeTruthy()
+    expect(queryByText("@ada")).toBeNull()
+  })
+
+  it("says the blocklist is empty with a panel, not a bare line", async () => {
+    const { getByText, findByText } = await render(<PaddlersScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+    await fireEvent.press(getByText("Blocked"))
+
+    expect(await findByText("No blocked paddlers")).toBeTruthy()
+  })
+})
+
 describe("PaddlersScreen — search", () => {
   it("searches and shows a Connect button for a paddler with no relationship", async () => {
     mockSearchPaddlers.mockResolvedValue({
@@ -211,7 +272,6 @@ describe("PaddlersScreen — buddies tab", () => {
     mockAcceptConnection.mockResolvedValue({ ...INCOMING, status: "accepted" })
 
     const { findByText, getByText, queryByText } = await render(<PaddlersScreen />, { wrapper: WithCachedSurfaces })
-    await fireEvent.press(getByText("Buddies"))
 
     expect(await findByText("@ada")).toBeTruthy()
 
@@ -230,7 +290,6 @@ describe("PaddlersScreen — buddies tab", () => {
     mockListConnections.mockResolvedValueOnce([ACCEPTED])
 
     const { findByText, getByText } = await render(<PaddlersScreen />, { wrapper: WithCachedSurfaces })
-    await fireEvent.press(getByText("Buddies"))
 
     expect(await findByText("@cy")).toBeTruthy()
     expect(getByText("Remove")).toBeTruthy()
@@ -242,7 +301,6 @@ describe("PaddlersScreen — buddies tab", () => {
     mockBlockPaddler.mockResolvedValue({ id: "block-1", blocked: { username: "cy", name: "Cy" } })
 
     const { findByText, getByText, queryByText } = await render(<PaddlersScreen />, { wrapper: WithCachedSurfaces })
-    await fireEvent.press(getByText("Buddies"))
     await findByText("@cy")
 
     await fireEvent.press(getByText("Block"))
@@ -264,7 +322,6 @@ describe("PaddlersScreen — buddies tab", () => {
     mockListConnections.mockResolvedValueOnce([OUTGOING])
 
     const { findByText, getByText, queryByText } = await render(<PaddlersScreen />, { wrapper: WithCachedSurfaces })
-    await fireEvent.press(getByText("Buddies"))
 
     expect(await findByText("@bo")).toBeTruthy()
     expect(getByText("Cancel")).toBeTruthy()
@@ -276,7 +333,6 @@ describe("PaddlersScreen — buddies tab", () => {
     mockLoadConnectionsCache.mockResolvedValueOnce([ACCEPTED])
 
     const { findByText, getByText } = await render(<PaddlersScreen />, { wrapper: WithCachedSurfaces })
-    await fireEvent.press(getByText("Buddies"))
 
     expect(await findByText("@cy")).toBeTruthy()
     expect(getByText(/Can't reach the server\./)).toBeTruthy()
@@ -292,10 +348,9 @@ describe("PaddlersScreen — buddies tab", () => {
     mockListConnections.mockRejectedValueOnce(new Error(OFFLINE_ERROR_MESSAGE))
     mockLoadConnectionsCache.mockResolvedValueOnce([])
 
-    const { findByText, getByText, queryByText } = await render(<PaddlersScreen />, {
+    const { findByText, queryByText } = await render(<PaddlersScreen />, {
       wrapper: WithCachedSurfaces,
     })
-    await fireEvent.press(getByText("Buddies"))
 
     expect(await findByText(/Last synced 2 days ago/)).toBeTruthy()
     expect(queryByText(OFFLINE_ERROR_MESSAGE)).toBeNull()
@@ -307,10 +362,9 @@ describe("PaddlersScreen — buddies tab", () => {
     mockListConnections.mockRejectedValueOnce(new Error(OFFLINE_ERROR_MESSAGE))
     mockLoadConnectionsCache.mockResolvedValueOnce([])
 
-    const { findByText, getByText, queryByText } = await render(<PaddlersScreen />, {
+    const { findByText, queryByText } = await render(<PaddlersScreen />, {
       wrapper: WithCachedSurfaces,
     })
-    await fireEvent.press(getByText("Buddies"))
 
     expect(await findByText("Buddies need a connection.")).toBeTruthy()
     expect(queryByText(OFFLINE_ERROR_MESSAGE)).toBeNull()

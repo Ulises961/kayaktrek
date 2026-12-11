@@ -13,7 +13,7 @@ import { GearTypePicker } from "@mobile/components/inventory/gear-type-picker"
 import { Button } from "@mobile/components/ui/button"
 import { Chip } from "@mobile/components/ui/chip"
 import { EmptyPanel } from "@mobile/components/ui/empty-panel"
-import { HeaderAction } from "@mobile/components/ui/header-action"
+import { CreateAction } from "@mobile/components/ui/create-action"
 import { Row, Screen, Stack } from "@mobile/components/ui/layout"
 import { ListGroup, ListGroupRow } from "@mobile/components/ui/list-group"
 import { SectionLabel } from "@mobile/components/ui/section-label"
@@ -93,23 +93,9 @@ export default function GearScreen() {
   const setError = gearCache.setError
 
   // headerLeft: see (drawer)/(trips)/index.tsx's comment — this is the "Gear" drawer
-  // item's root screen, so it supplies its own menu button. Add gear opens its own
-  // screen (M45) and needs the server, so it is disabled while offline.
+  // item's root screen, so it supplies its own menu button.
   const header = (
-    <RouterStack.Screen
-      options={{
-        title: "Gear",
-        headerLeft: () => <DrawerToggleButton />,
-        headerRight: () => (
-          <HeaderAction
-            label="Add gear"
-            href="/gear/new"
-            disabled={isOffline}
-            testID="gear-add-open"
-          />
-        ),
-      }}
-    />
+    <RouterStack.Screen options={{ title: "Gear", headerLeft: () => <DrawerToggleButton /> }} />
   )
 
   // Multi-select, mirroring Explore's season chips: "paddling and camping" is a real
@@ -247,6 +233,13 @@ export default function GearScreen() {
   return (
     <Screen edges={["bottom"]}>
       {header}
+      {/* Its own screen (M45), and it needs the server. */}
+      <CreateAction
+        label="Add gear"
+        href="/gear/new"
+        disabled={isOffline}
+        testID="gear-add-open"
+      />
 
       <ScrollView
         contentContainerClassName="gap-4 p-4"

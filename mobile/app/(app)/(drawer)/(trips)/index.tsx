@@ -7,7 +7,7 @@ import { ActivityIndicator, RefreshControl, ScrollView } from "react-native"
 import { TripCard } from "@mobile/components/trips/trip-card"
 import { Button } from "@mobile/components/ui/button"
 import { EmptyPanel } from "@mobile/components/ui/empty-panel"
-import { HeaderAction } from "@mobile/components/ui/header-action"
+import { CreateAction } from "@mobile/components/ui/create-action"
 import { Screen, Stack } from "@mobile/components/ui/layout"
 import { OfflineNotice } from "@mobile/components/ui/offline-notice"
 import { SectionLabel } from "@mobile/components/ui/section-label"
@@ -26,11 +26,7 @@ import { getTrips } from "@mobile/lib/trips/actions"
 // no drawer toggle of its own.
 const header = (
   <RouterStack.Screen
-    options={{
-      title: "Your trips",
-      headerLeft: () => <DrawerToggleButton />,
-      headerRight: () => <HeaderAction label="New trip" href="/trips/new" testID="trip-new" />,
-    }}
+    options={{ title: "Your trips", headerLeft: () => <DrawerToggleButton /> }}
   />
 )
 
@@ -106,12 +102,15 @@ export default function TripListScreen() {
     )
   }
 
+  const createTrip = <CreateAction label="New trip" href="/trips/new" testID="trip-new" />
+
   if (trips && trips.length === 0) {
     return (
-      <Screen edges={["bottom"]} className="items-center p-6">
+      <Screen edges={["bottom"]}>
         {header}
+        {createTrip}
         <EmptyPanel
-          className="mt-4"
+          className="m-6 mt-4"
           icon={Kayak}
           title="No trips yet"
           description="Plan one with New trip above, or on the web. Trips you plan anywhere appear in this list."
@@ -123,6 +122,7 @@ export default function TripListScreen() {
   return (
     <Screen edges={["bottom"]}>
       {header}
+      {createTrip}
       <OfflineNotice visible={isOffline} cachedAt={cachedAt} onRetry={() => void load(true)}>
         These are your trips as last synced. Pull down to refresh once you are back online.
       </OfflineNotice>
