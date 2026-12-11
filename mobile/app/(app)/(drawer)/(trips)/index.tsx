@@ -1,4 +1,4 @@
-import { Link, Stack as RouterStack } from "expo-router"
+import { Stack as RouterStack } from "expo-router"
 import { DrawerToggleButton } from "expo-router/drawer"
 import { Kayak } from "lucide-react-native"
 import { useCallback, useEffect, useState } from "react"
@@ -7,6 +7,7 @@ import { ActivityIndicator, RefreshControl, ScrollView } from "react-native"
 import { TripCard } from "@mobile/components/trips/trip-card"
 import { Button } from "@mobile/components/ui/button"
 import { EmptyPanel } from "@mobile/components/ui/empty-panel"
+import { HeaderAction } from "@mobile/components/ui/header-action"
 import { Screen, Stack } from "@mobile/components/ui/layout"
 import { OfflineNotice } from "@mobile/components/ui/offline-notice"
 import { SectionLabel } from "@mobile/components/ui/section-label"
@@ -25,7 +26,11 @@ import { getTrips } from "@mobile/lib/trips/actions"
 // no drawer toggle of its own.
 const header = (
   <RouterStack.Screen
-    options={{ title: "Your trips", headerLeft: () => <DrawerToggleButton /> }}
+    options={{
+      title: "Your trips",
+      headerLeft: () => <DrawerToggleButton />,
+      headerRight: () => <HeaderAction label="New trip" href="/trips/new" testID="trip-new" />,
+    }}
   />
 )
 
@@ -109,14 +114,7 @@ export default function TripListScreen() {
           className="mt-4"
           icon={Kayak}
           title="No trips yet"
-          description="Plan one here, or on the web. Trips you plan anywhere appear in this list."
-          action={
-            <Link href="/trips/new" asChild>
-              <Button variant="cta" testID="trip-new-empty">
-                Create a trip
-              </Button>
-            </Link>
-          }
+          description="Plan one with New trip above, or on the web. Trips you plan anywhere appear in this list."
         />
       </Screen>
     )
@@ -138,11 +136,6 @@ export default function TripListScreen() {
           <RefreshControl refreshing={isRefreshing} onRefresh={() => void load(true)} />
         }
       >
-        <Link href="/trips/new" asChild>
-          <Button variant="cta" testID="trip-new">
-            New trip
-          </Button>
-        </Link>
         {groupTrips(trips ?? []).map((group) => (
           <Stack key={group.state} className="gap-3">
             <SectionLabel testID={`group-${group.state}`}>{group.title}</SectionLabel>

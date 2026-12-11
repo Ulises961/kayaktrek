@@ -15,17 +15,24 @@ jest.mock("react-native-safe-area-context", () => {
 // Screens set their own Stack title via `<Stack.Screen options={...} />` rendered
 // inline (see (app)/_layout.tsx's comment on why) — that calls useRoute() under the
 // hood, which throws "Couldn't find a route object" without a real navigator, and
-// none of these screen tests mount one. Stub it inert; tests assert screen content,
-// not the native header title.
+// none of these screen tests mount one. The stub renders only `headerRight`: a list
+// screen's create button lives there (M45), and a test has to be able to press it. The
+// title and the drawer's headerLeft stay unrendered.
 // useIsFocused reads the navigator the same way, and throws without one. A screen
 // under test is the one in front, so it is focused — OfflineNotice keys on it to
-// report only the focused screen's cached data to the banner.
+// report only the focused screen's cached data to the banner. For the same reason
+// useFocusEffect runs once, as the screen comes into focus on mount.
 jest.mock("expo-router", () => {
   const actual = jest.requireActual("expo-router");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { useEffect } = require("react");
+  const Screen = ({ options }: { options?: { headerRight?: (props: object) => unknown } }) =>
+    options?.headerRight ? options.headerRight({}) : null;
   return {
     ...actual,
-    Stack: Object.assign(actual.Stack, { Screen: () => null }),
+    Stack: Object.assign(actual.Stack, { Screen }),
     useIsFocused: () => true,
+    useFocusEffect: (effect: () => void | (() => void)) => useEffect(effect, [effect]),
   };
 });
 

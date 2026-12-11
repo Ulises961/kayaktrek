@@ -1,7 +1,7 @@
 import { Stack as RouterStack, useLocalSearchParams, useRouter } from "expo-router"
 import { ClockIcon, RouteIcon, Trash2Icon, WavesIcon } from "lucide-react-native"
 import { useCallback, useEffect, useState } from "react"
-import { ActivityIndicator, Alert, ScrollView } from "react-native"
+import { ActivityIndicator, Alert } from "react-native"
 
 import type { Log, LogFields } from "@shared/dtos/log"
 import { beaufortLabel } from "@shared/weather/beaufort"
@@ -120,47 +120,52 @@ export default function LogDetailScreen() {
     setCachedLog((current) => (current ? { ...current, ...rest } : current))
   }
 
+  // Below the owner's fields, online or from the cache. A labelled destructive action takes
+  // the destructive role in its outline form: red border and label, so it reads as
+  // destructive without competing with the pinned Save for weight. The Alert.alert confirm
+  // (M9k) is what actually guards it.
+  const deleteRow = (
+    <Row className="justify-end border-t border-border pt-4">
+      <Button
+        variant="destructive-outline"
+        size="sm"
+        disabled={submitting}
+        onPress={confirmDelete}
+        icon={<Trash2Icon size={14} color={lightTokens.destructive} />}
+      >
+        Delete log
+      </Button>
+    </Row>
+  )
+
   if (cachedLog?.kind === "mine") {
     return (
-      <Screen edges={["bottom"]}>
-        {header}
-        <OfflineNotice cachedAt={cachedAt} onRetry={() => void load()}>
-          Changes are saved here and sent when you have signal. Notes and endorsements need a
-          connection to show.
-        </OfflineNotice>
-        <ScrollView
-          contentContainerClassName="gap-4 p-4"
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-        >
-          {queuedNotice && (
-            <Text className="text-sm text-muted-foreground">Saved on this phone, not sent yet.</Text>
-          )}
-          <LogForm
-            initial={{
-              date: cachedLog.date ?? undefined,
-              hours: cachedLog.hours ?? undefined,
-              distance: cachedLog.distance ?? undefined,
-              avgSea: cachedLog.avgSea ?? undefined,
-            }}
-            submitLabel="Save changes"
-            submitting={submitting}
-            error={error}
-            onSubmit={(fields) => void handleOfflineUpdate(fields)}
-          />
-          <Row className="justify-end border-t border-border pt-4">
-            <Button
-              variant="destructive-outline"
-              size="sm"
-              disabled={submitting}
-              onPress={confirmDelete}
-              icon={<Trash2Icon size={14} color={lightTokens.destructive} />}
-            >
-              Delete log
-            </Button>
-          </Row>
-        </ScrollView>
-      </Screen>
+      <LogForm
+        initial={{
+          date: cachedLog.date ?? undefined,
+          hours: cachedLog.hours ?? undefined,
+          distance: cachedLog.distance ?? undefined,
+          avgSea: cachedLog.avgSea ?? undefined,
+        }}
+        submitLabel="Save changes"
+        submitting={submitting}
+        error={error}
+        onSubmit={(fields) => void handleOfflineUpdate(fields)}
+        before={
+          <>
+            {header}
+            <OfflineNotice cachedAt={cachedAt} onRetry={() => void load()}>
+              Changes are saved here and sent when you have signal. Notes and endorsements need a
+              connection to show.
+            </OfflineNotice>
+            {queuedNotice && (
+              <Text className="text-sm text-muted-foreground">Saved on this phone, not sent yet.</Text>
+            )}
+          </>
+        }
+      >
+        {deleteRow}
+      </LogForm>
     )
   }
 
@@ -270,42 +275,22 @@ export default function LogDetailScreen() {
   }
 
   return (
-    <Screen edges={["bottom"]}>
-      {header}
-      {/* Scrollable, and keyboard-dismissing on drag — see new.tsx's comment: with
-          the keyboard up, the notes field and both buttons sit under it. */}
-      <ScrollView
-        testID="log-form-scroll"
-        contentContainerClassName="gap-4 p-4"
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-      >
-        {queuedNotice && (
-          <Text className="text-sm text-muted-foreground">Saved on this phone, not sent yet.</Text>
-        )}
-        <LogForm
-          initial={log}
-          submitLabel="Save changes"
-          submitting={submitting}
-          error={error}
-          onSubmit={(fields) => void handleUpdate(fields)}
-        />
-        {/* A labelled destructive action takes the destructive role in its outline form:
-            red border and label, so it reads as destructive without competing with Save
-            for weight. Inset and right-aligned so saving stays the obvious action. The
-            Alert.alert confirm (M9k) is what actually guards it. */}
-        <Row className="justify-end border-t border-border pt-4">
-          <Button
-            variant="destructive-outline"
-            size="sm"
-            disabled={submitting}
-            onPress={confirmDelete}
-            icon={<Trash2Icon size={14} color={lightTokens.destructive} />}
-          >
-            Delete log
-          </Button>
-        </Row>
-      </ScrollView>
-    </Screen>
+    <LogForm
+      initial={log}
+      submitLabel="Save changes"
+      submitting={submitting}
+      error={error}
+      onSubmit={(fields) => void handleUpdate(fields)}
+      before={
+        <>
+          {header}
+          {queuedNotice && (
+            <Text className="text-sm text-muted-foreground">Saved on this phone, not sent yet.</Text>
+          )}
+        </>
+      }
+    >
+      {deleteRow}
+    </LogForm>
   )
 }

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react"
 import { ActivityIndicator } from "react-native"
 
 import { Button } from "@mobile/components/ui/button"
+import { FormScreen } from "@mobile/components/ui/form-screen"
 import { Input } from "@mobile/components/ui/input"
 import { Label } from "@mobile/components/ui/label"
 import { Screen, Stack } from "@mobile/components/ui/layout"
@@ -78,7 +79,14 @@ export default function EditProfileScreen() {
   }
 
   return (
-    <Screen edges={["bottom"]} className="gap-4 p-4">
+    <FormScreen
+      submitLabel="Save changes"
+      submittingLabel="Saving…"
+      submitting={submitting}
+      onSubmit={() => void handleSubmit()}
+      error={error}
+      submitTestID="profile-save"
+    >
       {header}
       <Stack className="gap-1.5">
         <Label>Name</Label>
@@ -110,10 +118,6 @@ export default function EditProfileScreen() {
         <Label>Home location</Label>
         <Input value={values.homeLocation ?? ""} onChangeText={(v) => set("homeLocation", v)} />
       </Stack>
-      {error && <Text className="text-sm text-destructive">{error}</Text>}
-      <Button disabled={submitting} onPress={() => void handleSubmit()}>
-        {submitting ? "Saving…" : "Save changes"}
-      </Button>
-    </Screen>
+    </FormScreen>
   )
 }

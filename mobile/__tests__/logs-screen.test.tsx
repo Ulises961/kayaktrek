@@ -98,18 +98,29 @@ describe("LogsScreen", () => {
     })
   })
 
-  it("falls back to cached logs when offline, disabling + New", async () => {
+  it("offers New log in the header while online", async () => {
+    mockGetLogs.mockResolvedValue({ items: [], total: 0, page: 1, pages: 1 })
+
+    const { findByTestId } = await render(<LogsScreen />, { wrapper: WithCachedSurfaces })
+
+    expect(await findByTestId("log-new")).not.toBeDisabled()
+  })
+
+  it("falls back to cached logs when offline, disabling New log", async () => {
     mockGetLogs.mockRejectedValue(new Error("Could not reach the server."))
     mockGetEndorsedLogs.mockRejectedValue(new Error("Could not reach the server."))
     mockLoadLogsCache.mockImplementation((kind: string) =>
       Promise.resolve(kind === "mine" ? [{ id: "log-1", date: "2026-06-01", hours: 3 }] : []),
     )
 
-    const { findByText, getByText } = await render(<LogsScreen />, { wrapper: WithCachedSurfaces })
+    const { findByText, getByText, getByTestId } = await render(<LogsScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
 
     expect(await findByText("1 Jun 2026")).toBeTruthy()
     expect(getByText(/Can't reach the server\./)).toBeTruthy()
     expect(getByText(/Last synced 2 days ago/)).toBeTruthy()
+    expect(getByTestId("log-new")).toBeDisabled()
   })
 
   it("shows an incoming endorsement request and removes it locally once accepted", async () => {

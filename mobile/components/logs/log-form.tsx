@@ -1,13 +1,12 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 
 import type { Log, LogFields } from "@shared/dtos/log"
 import { formatDistanceForInput } from "@shared/itinerary/distance"
 
-import { Button } from "../ui/button"
+import { FormScreen } from "../ui/form-screen"
 import { Input } from "../ui/input"
 import { Label } from "../ui/label"
 import { Stack } from "../ui/layout"
-import { Text } from "../ui/text"
 
 type LogFormInitial = Partial<Pick<Log, "date" | "hours" | "avgSea" | "distance" | "notes">>
 
@@ -52,18 +51,26 @@ function toLogFields(values: LogFormValues): LogFields {
 // future WP wires this form into a trip context. `tripId` is deliberately left
 // untouched by this form (create/update payloads never send it), matching
 // LogFieldsSchema not needing one for a manual entry (the M9i plan WP1).
+//
+// The form is its whole screen (M45): the fields scroll and the submit is pinned at the foot.
+// `before` renders above the fields (the screen's header, a notice); `children` below them
+// (the edit screen's Delete log).
 export function LogForm({
   initial,
   submitLabel,
   submitting,
   error,
   onSubmit,
+  before,
+  children,
 }: {
   initial?: LogFormInitial
   submitLabel: string
   submitting: boolean
   error: string | null
   onSubmit: (fields: LogFields) => void
+  before?: ReactNode
+  children?: ReactNode
 }) {
   const [values, setValues] = useState<LogFormValues>(() => toFormValues(initial))
 
@@ -71,8 +78,18 @@ export function LogForm({
     setValues((prev) => ({ ...prev, [key]: value }))
   }
 
+  // Structure, not CTA, even when creating: the New log that opened this form was the CTA,
+  // as on web, where the dialog's own Create button is the default variant.
   return (
-    <Stack className="gap-4">
+    <FormScreen
+      submitLabel={submitLabel}
+      submittingLabel="Saving…"
+      submitting={submitting}
+      onSubmit={() => onSubmit(toLogFields(values))}
+      error={error}
+      submitTestID="log-form-submit"
+    >
+      {before}
       <Stack className="gap-1.5">
         <Label>Date</Label>
         <Input
@@ -120,12 +137,7 @@ export function LogForm({
           className="h-24 py-2"
         />
       </Stack>
-      {error && <Text className="text-sm text-destructive">{error}</Text>}
-      {/* Structure, not CTA, even when creating: the "+ New" that opened this form was the
-          CTA, as on web, where the dialog's own Create button is the default variant. */}
-      <Button disabled={submitting} onPress={() => onSubmit(toLogFields(values))}>
-        {submitting ? "Saving…" : submitLabel}
-      </Button>
-    </Stack>
+      {children}
+    </FormScreen>
   )
 }

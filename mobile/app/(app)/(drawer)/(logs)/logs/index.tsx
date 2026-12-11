@@ -1,4 +1,4 @@
-import { Stack as RouterStack, Link } from "expo-router"
+import { Stack as RouterStack } from "expo-router"
 import { DrawerToggleButton } from "expo-router/drawer"
 import { Newspaper } from "lucide-react-native"
 import { useCallback, useEffect, useState } from "react"
@@ -16,6 +16,7 @@ import { Card, CardContent } from "@mobile/components/ui/card"
 import { Chip } from "@mobile/components/ui/chip"
 import { SectionLabel } from "@mobile/components/ui/section-label"
 import { EmptyPanel } from "@mobile/components/ui/empty-panel"
+import { HeaderAction } from "@mobile/components/ui/header-action"
 import { Row, Screen, Stack } from "@mobile/components/ui/layout"
 import { OfflineNotice } from "@mobile/components/ui/offline-notice"
 import { Text } from "@mobile/components/ui/text"
@@ -30,12 +31,6 @@ import { recheckConnectivity } from "@mobile/lib/network/use-is-offline"
 import { endorseLog, getEndorsedLogs, getLogs, getLogStats } from "@mobile/lib/logs/actions"
 
 type LogLists = { mine: Log[]; endorsed: Log[] }
-
-// headerLeft: see (drawer)/(trips)/index.tsx's comment — this is the "Logs" drawer
-// item's root screen, so it supplies its own menu button.
-const header = (
-  <RouterStack.Screen options={{ title: "Logs", headerLeft: () => <DrawerToggleButton /> }} />
-)
 
 type Tab = "mine" | "endorsed"
 
@@ -86,6 +81,21 @@ export default function LogsScreen() {
   const endorsed = logsCache.data?.endorsed ?? null
   const error = logsCache.error
   const isOffline = logsCache.isOffline
+
+  // headerLeft: see (drawer)/(trips)/index.tsx's comment — this is the "Logs" drawer
+  // item's root screen, so it supplies its own menu button. Recording a paddle needs the
+  // server, so New log is disabled while offline.
+  const header = (
+    <RouterStack.Screen
+      options={{
+        title: "Logs",
+        headerLeft: () => <DrawerToggleButton />,
+        headerRight: () => (
+          <HeaderAction label="New log" href="/logs/new" disabled={isOffline} testID="log-new" />
+        ),
+      }}
+    />
+  )
 
   const reloadLogs = logsCache.reload
   const load = useCallback(
@@ -218,20 +228,13 @@ export default function LogsScreen() {
           </Stack>
         )}
 
-        <Row className="justify-between">
-          <Row className="gap-2">
-            <Chip active={tab === "mine"} onPress={() => setTab("mine")}>
-              My logs
-            </Chip>
-            <Chip active={tab === "endorsed"} onPress={() => setTab("endorsed")}>
-              Endorsed
-            </Chip>
-          </Row>
-          <Link href="/logs/new" asChild>
-            <Button size="sm" variant="cta" disabled={isOffline}>
-              + New
-            </Button>
-          </Link>
+        <Row className="gap-2">
+          <Chip active={tab === "mine"} onPress={() => setTab("mine")}>
+            My logs
+          </Chip>
+          <Chip active={tab === "endorsed"} onPress={() => setTab("endorsed")}>
+            Endorsed
+          </Chip>
         </Row>
 
         {shown.length === 0 ? (

@@ -72,16 +72,20 @@ describe("TripListScreen", () => {
     expect(await findByText("No trips yet")).toBeTruthy()
   })
 
-  it("offers to create a trip from the empty state, and the button is live", async () => {
+  it("offers New trip in the header on the empty state, and the button is live", async () => {
+    // One create button in one place (M45): the empty state points at it rather than
+    // carrying a second one.
     mockGetTrips.mockResolvedValue({ items: [], total: 0, page: 1, pages: 0 })
 
-    const { findByTestId } = await render(<TripListScreen />, { wrapper: WithCachedSurfaces })
+    const { findByTestId, getAllByText } = await render(<TripListScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
 
-    const button = await findByTestId("trip-new-empty")
-    expect(button.props.accessibilityState?.disabled).not.toBe(true)
+    expect(await findByTestId("trip-new")).not.toBeDisabled()
+    expect(getAllByText("New trip")).toHaveLength(1)
   })
 
-  it("offers a New trip button above a list that already has trips", async () => {
+  it("offers New trip in the header above a list that already has trips", async () => {
     mockGetTrips.mockResolvedValue({
       items: [{ id: "t1", destination: "Costa Brava", state: "building", dateFrom: null, dateTo: null }],
       total: 1,
