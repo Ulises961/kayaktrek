@@ -38,7 +38,7 @@ export function CreateAction({
     </Button>
   )
   return (
-    <Row className="justify-end px-4 pt-3">
+    <Row className="justify-end px-4 py-3">
       {href && !disabled ? (
         <Link href={href} asChild>
           {button}
