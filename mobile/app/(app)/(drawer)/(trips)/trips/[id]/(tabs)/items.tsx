@@ -13,16 +13,17 @@ import {
   coverCandidates,
   coverCautions,
   type CoverCaution,
+  isDocumentRequirement,
 } from "@shared/inventory/cover"
 import { bucketByCategory, gearTypeNoun } from "@shared/inventory/format"
 import { palette } from "@shared/tokens"
 
-import { GearTypePicker } from "@mobile/components/inventory/gear-type-picker"
+import { AddRequirementForm } from "@mobile/components/inventory/add-requirement-form"
+import { SetRequirementType } from "@mobile/components/inventory/set-requirement-type"
 import { Badge } from "@mobile/components/ui/badge"
 import { Button } from "@mobile/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@mobile/components/ui/card"
 import { Chip } from "@mobile/components/ui/chip"
-import { Input } from "@mobile/components/ui/input"
 import { Row, Screen, Stack } from "@mobile/components/ui/layout"
 import { OfflineNotice } from "@mobile/components/ui/offline-notice"
 import { SectionLabel } from "@mobile/components/ui/section-label"
@@ -50,6 +51,7 @@ import {
   getItemCategories,
   getMyItems,
   removeRequirement,
+  setRequirementGearType,
   unclaimRequirement,
 } from "@mobile/lib/inventory/actions"
 import {
@@ -99,17 +101,12 @@ export default function InventoryScreen() {
 
   const [inventoryId, setInventoryId] = useState<string | null>(null)
 
-  const [newRequirementName, setNewRequirementName] = useState("")
-  // The slug the next requirement is filed under — chosen from the item categories, never typed.
-  const [newRequirementCategory, setNewRequirementCategory] = useState<string | null>(null)
-  // A requirement stores its category as a slug; these name the groups and fill the chips. They
-  // only label, so a failed fetch leaves them empty and costs the headings, not the checklist.
+  // A requirement stores its category as a slug; these name the groups. They only label, so a failed fetch leaves them empty and costs the headings, not the checklist.
   // The ref is what the cache save reads, since it runs before the next render.
   const [categories, setCategories] = useState<ItemCategory[]>([])
   const categoriesRef = useRef<ItemCategory[]>([])
-  // What a new requirement can be (M44). Adding one needs a connection, so these are not cached.
+  // What a requirement can need (M44). Naming one takes a connection, so these are not cached.
   const [gearTypes, setGearTypes] = useState<GearType[]>([])
-  const [newRequirementGearType, setNewRequirementGearType] = useState<GearType | null>(null)
   const [coveringId, setCoveringId] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
 
@@ -249,21 +246,29 @@ export default function InventoryScreen() {
     setTab(next)
   }
 
-  async function handleAddRequirement() {
-    if (!inventoryId || !newRequirementName.trim()) return
+  async function handleAddRequirement(name: string, gearTypeId: string): Promise<boolean> {
+    if (!inventoryId) return false
     try {
-      // A type carries its own category, which the server takes from it.
-      const created = await addRequirement(inventoryId, {
-        name: newRequirementName.trim(),
-        category: newRequirementGearType ? undefined : (newRequirementCategory ?? undefined),
-        gearTypeId: newRequirementGearType?.id,
-      })
+      // The type carries its own category, which the server takes from it.
+      const created = await addRequirement(inventoryId, { name, gearTypeId })
       requirementsCache.setData((prev) => [...(prev ?? []), created])
-      setNewRequirementName("")
-      setNewRequirementCategory(null)
-      setNewRequirementGearType(null)
+      return true
     } catch (err) {
       requirementsCache.setError(err instanceof Error ? err.message : "Failed to add requirement.")
+      return false
+    }
+  }
+
+  async function handleSetType(requirement: TripRequirement, gearType: GearType) {
+    if (!inventoryId || !requirement.id || !gearType.id) return
+    setBusyId(requirement.id)
+    try {
+      const updated = await setRequirementGearType(inventoryId, requirement.id, gearType.id)
+      requirementsCache.setData((prev) => prev?.map((r) => (r.id === requirement.id ? updated : r)) ?? null)
+    } catch (err) {
+      requirementsCache.setError(err instanceof Error ? err.message : "Failed to set the type.")
+    } finally {
+      setBusyId(null)
     }
   }
 
@@ -468,51 +473,7 @@ export default function InventoryScreen() {
             Covering an item is sent when you have signal. Adding, removing and withdrawing need a
             connection.
           </OfflineNotice>
-          <Row className="gap-2">
-            <Input
-              className="flex-1"
-              placeholder="Add a requirement"
-              value={newRequirementName}
-              onChangeText={setNewRequirementName}
-              editable={!isOffline}
-              onSubmitEditing={() => void handleAddRequirement()}
-            />
-            <Button
-              size="sm"
-              variant="cta"
-              disabled={isOffline}
-              onPress={() => void handleAddRequirement()}
-            >
-              Add
-            </Button>
-          </Row>
-          <GearTypePicker
-            gearTypes={gearTypes}
-            value={newRequirementGearType?.id ?? null}
-            onChange={setNewRequirementGearType}
-            shareableOnly
-            disabled={isOffline}
-            label="Requirement type"
-          />
-          {/* A type carries its own category, so the category choice is only for an untyped one. */}
-          {categories.length > 0 && !newRequirementGearType && (
-            <Row className="flex-wrap gap-2">
-              {categories.map((category) => (
-                <Chip
-                  key={category.slug}
-                  active={newRequirementCategory === category.slug}
-                  disabled={isOffline}
-                  onPress={() =>
-                    setNewRequirementCategory(
-                      newRequirementCategory === category.slug ? null : category.slug,
-                    )
-                  }
-                >
-                  {category.name}
-                </Chip>
-              ))}
-            </Row>
-          )}
+          <AddRequirementForm gearTypes={gearTypes} disabled={isOffline} onAdd={handleAddRequirement} />
           {error && <Text className="text-sm text-destructive">{error}</Text>}
           {bucketByCategory(requirements ?? [], (r) => r.category, categories).flatMap((bucket) => [
             <SectionLabel
@@ -596,6 +557,17 @@ export default function InventoryScreen() {
                         >
                           Withdraw
                         </Button>
+                      ) : isDocumentRequirement(requirement) ? (
+                        <Text className="flex-1 text-sm text-muted-foreground">
+                          Paperwork is kept under Logistics.
+                        </Text>
+                      ) : !requirement.gearType ? (
+                        <SetRequirementType
+                          requirementName={requirement.name ?? ""}
+                          gearTypes={gearTypes}
+                          disabled={isOffline || busyId === requirement.id}
+                          onSet={(gearType) => void handleSetType(requirement, gearType)}
+                        />
                       ) : candidates.length === 1 ? (
                         // One item can fill it: one tap.
                         <Button
@@ -618,9 +590,7 @@ export default function InventoryScreen() {
                       ) : (
                         <Stack className="flex-1 gap-1">
                           <Text className="text-sm text-muted-foreground">
-                            {requirement.gearType
-                              ? `You have no ${gearTypeNoun(requirement.gearType.name)} to bring.`
-                              : "You have no owned gear to bring."}
+                            {`You have no ${gearTypeNoun(requirement.gearType.name)} to bring.`}
                           </Text>
                           <Link href="/gear" asChild>
                             <Button size="sm" variant="outline" className="self-start">

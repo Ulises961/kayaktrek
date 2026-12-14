@@ -33,6 +33,16 @@ export async function addRequirement(
   return TripRequirementSchema.parse(raw)
 }
 
+// Says what an untyped requirement needs (M44); the server sets its category from the type.
+export async function setRequirementGearType(
+  inventoryId: string,
+  requirementId: string,
+  gearTypeId: string,
+): Promise<TripRequirement> {
+  const raw = await apiPatch<unknown>(`/api/inventory/${inventoryId}/requirements/${requirementId}`, { gearTypeId })
+  return TripRequirementSchema.parse(raw)
+}
+
 // What a piece of gear can be (M44). Public reference data, like the item categories.
 export async function getGearTypes(): Promise<GearType[]> {
   const raw = await apiGet<unknown>("/api/gear-types")
