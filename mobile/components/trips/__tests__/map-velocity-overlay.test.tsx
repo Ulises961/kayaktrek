@@ -108,6 +108,7 @@ const baseProps = {
   viewRef: { current: null },
   size: { width: 400, height: 800 },
   offline: false,
+  bottomInset: 120,
 } as const;
 
 beforeEach(() => {
@@ -134,6 +135,13 @@ describe("MapVelocityOverlay: the layers control", () => {
     expect(queryByLabelText("Wind")).toBeNull();
     expect(queryByLabelText("Swell")).toBeNull();
     expect(queryByText(/forecast as of/i)).toBeNull();
+  });
+
+  // The map's compass has the top right corner, so this stacks above the locate button.
+  it("sits at the bottom left, clear of the locate and zoom buttons under it", async () => {
+    const { getByTestId } = await render(<MapVelocityOverlay {...baseProps} />);
+
+    expect(getByTestId("layers-control")).toHaveStyle({ left: 16, bottom: 264 });
   });
 
   it("opens to a panel with a switch for wind and one for swell, both off", async () => {

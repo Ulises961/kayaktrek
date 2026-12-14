@@ -902,6 +902,7 @@ export default function TripMapScreen() {
             viewRef={mapViewRef}
             size={mapSize}
             offline={isOffline}
+            bottomInset={controlsInset}
           />
 
           {draftPoint && draftScreenPoint && (
