@@ -12,10 +12,10 @@ import { dayRouteGroups } from "@/lib/itinerary/day-points"
 import { getDayColor } from "@/lib/itinerary/colors"
 import { buildBoundaryColorMap, resolveLegDayNumber } from "@/lib/itinerary/day-boundaries"
 import { numberByOrder } from "@/lib/itinerary/linked-list"
-import { WIND_COLOR_OPTIONS } from "@/lib/weather/wind-scale"
 import { splitRingIcon, type RouteMarker } from "./ring-icon"
 import { cn } from "@/lib/utils"
-import { VelocityLayer } from "@/components/weather/velocity-layer"
+import { SwellLayer } from "@/components/weather/swell-layer"
+import { WindLayer } from "@/components/weather/wind-layer"
 import { Graticule, ScaleBar, ForecastCellShell, type ForecastCellLayer } from "./chart"
 import { useIsBelowBreakpoint } from "@/hooks/use-mobile"
 import { discCell, maskGridToDisc } from "@/lib/landing/ambient-wind"
@@ -131,36 +131,13 @@ export type MapCoreProps = {
 }
 
 // Module-level constants so options objects are stable across renders.
-// leaflet-velocity needs hex colors — CSS custom properties are not resolved by canvas.
-// Wind's colours and speed window come from lib/weather/wind-scale.ts, which the layers
-// panel's legend reads too, so the bar and the particles cannot disagree.
-// Particle density (particleMultiplier) and lineWidth are tuned sparser + thicker
-// across all layers so individual streaks read clearly instead of blurring into a
-// dense field. velocityScale is left forecast-driven — particle speed reflects the
-// actual modelled wind/wave/stream speed, not a cosmetic constant.
-const WIND_OPTIONS = {
-  velocityScale: 0.005,
-  ...WIND_COLOR_OPTIONS,
-  particleAge: 64,
-  lineWidth: 2.5,
-  particleMultiplier: 0.0016,
-}
-// Swell: white — direction matters more than speed, matches standard chart convention.
-const SWELL_OPTIONS = {
-  velocityScale: 0.012,
-  colorScale: ["#ffffff", "#e8f4fc"],
-  particleAge: 90,
-  lineWidth: 3.5,
-  particleMultiplier: 0.0014,
-}
-// Global background: sparser, slower particles to show large-scale atmospheric context.
-// §8b fills the data; for now the backend stub returns an empty grid.
+// Module-level so the object is stable across renders: the wind layer rebuilds its particles
+// when its props change.
+// Large-scale atmospheric context behind the day's own wind: smaller, slower comets.
 const GLOBAL_WIND_OPTIONS = {
-  velocityScale: 0.003,
-  ...WIND_COLOR_OPTIONS,
-  particleAge: 120,
-  lineWidth: 1,
-  particleMultiplier: 0.002,
+  headWidth: 2.5,
+  particleMultiplier: 0.001,
+  pixelsPerSecondPerMetreSecond: 5,
 }
 
 // Tailwind's `lg`. The chart furniture keys off this rather than `md`: the panes
@@ -542,8 +519,8 @@ export default function MapCore({
     () => (selectedDayPositions.length > 0 ? discCell(selectedDayPositions) : null),
     [selectedDayPositions],
   )
-  // Clip the fetched grids to the disc once (memoised so VelocityLayer keeps a
-  // stable `data` reference and does not rebuild every render).
+  // Clip the fetched grids to the disc once (memoised so the layers keep a stable
+  // `data` reference and do not rebuild every render).
   const windCellGrid = useMemo(
     () =>
       forecastCell && windData
@@ -560,10 +537,9 @@ export default function MapCore({
   )
   const cellLayers = useMemo<ForecastCellLayer[]>(() => {
     const layers: ForecastCellLayer[] = []
-    if (windCellGrid && windEnabled)
-      layers.push({ key: "wind", grid: windCellGrid, options: WIND_OPTIONS })
+    if (windCellGrid && windEnabled) layers.push({ key: "wind", kind: "wind", grid: windCellGrid })
     if (swellCellGrid && swellEnabled)
-      layers.push({ key: "swell", grid: swellCellGrid, options: SWELL_OPTIONS })
+      layers.push({ key: "swell", kind: "swell", grid: swellCellGrid })
     return layers
   }, [windCellGrid, swellCellGrid, windEnabled, swellEnabled])
 
@@ -1055,7 +1031,7 @@ export default function MapCore({
         {/* Large-scale atmospheric context — real spatial OpenMeteo grid, not
             disc-clipped (clipping a genuine spatial field would drop real data). */}
         {selectedDayId && globalWindData && windEnabled && (
-          <VelocityLayer data={globalWindData.grid} options={GLOBAL_WIND_OPTIONS} />
+          <WindLayer data={globalWindData.grid} {...GLOBAL_WIND_OPTIONS} />
         )}
         {/* Day wind + swell as one round forecast cell: shared disc, one ring and
             note. When the day has no route points, fall back to the raw fields. */}
@@ -1067,10 +1043,10 @@ export default function MapCore({
           />
         )}
         {selectedDayId && !forecastCell && windData && windEnabled && (
-          <VelocityLayer data={windData.grid} options={WIND_OPTIONS} />
+          <WindLayer data={windData.grid} />
         )}
         {selectedDayId && !forecastCell && swellData && swellEnabled && (
-          <VelocityLayer data={swellData.grid} options={SWELL_OPTIONS} />
+          <SwellLayer data={swellData.grid} />
         )}
         {hasDiamonds &&
           diamondsEnabled &&

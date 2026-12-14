@@ -16,9 +16,8 @@ import {
   SEAMARK_ATTRIBUTION,
 } from "@/lib/map/tiles"
 // Imported from their own modules, not the `chart` barrel: the barrel also exports
-// ForecastCell, which pulls in leaflet-velocity, and that library reads a global `L` at
-// import time. The barrel would drag the velocity engine into every explore bundle to
-// draw a graticule.
+// ForecastCell, which would drag the wind animation into every explore bundle to draw a
+// graticule.
 import { Graticule, GRATICULE_MIN_ZOOM } from "@/components/map/chart/graticule"
 import { ScaleBar } from "@/components/map/chart/scale-bar"
 

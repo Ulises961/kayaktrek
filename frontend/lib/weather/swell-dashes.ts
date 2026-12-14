@@ -29,6 +29,11 @@ import type { VelocityField } from "./velocity-field"
 
 // There is no right value for the look constants below: they are a matter of how it reads on a
 // sea chart, tuned by eye, and the chaos below makes the result forgiving of them.
+/** Swell is white: direction matters more than speed, the standard chart convention. */
+export const SWELL_COLOR = "rgb(255, 255, 255)"
+export const SWELL_STROKE_WIDTH = 3
+export const SWELL_MAX_OPACITY = 0.9
+export const SWELL_FADE_IN_MS = 300
 /** How many positions a point's dash visits before it starts again from the point itself. */
 export const SWELL_STEPS = 4
 /** How long one dash takes to fade in and out. */

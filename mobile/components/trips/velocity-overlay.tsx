@@ -9,11 +9,18 @@ import { VIEW_SETTLE_MS, viewChanged } from "@shared/map/view-change"
 import {
   advanceFrame,
   AREA_PADDING_PX,
+  COMET_HEAD_WIDTH,
+  COMET_MIN_TAIL_PX,
+  COMET_TAIL_SECONDS,
   COMET_TAIL_STEPS,
   cometShapes,
+  MAX_FRAME_SECONDS,
   particleCountFor,
   particleCountForForecast,
   seedParticles,
+  WIND_FADE_IN_MS,
+  WIND_OPACITY,
+  WIND_PIXELS_PER_SECOND_PER_METRE_SECOND,
 } from "@shared/weather/velocity-frame"
 import type { VelocityField } from "../../lib/weather/velocity"
 
@@ -26,13 +33,12 @@ import type { VelocityField } from "../../lib/weather/velocity"
 // While the map is being zoomed or panned the trails are taken away, and put back only
 // once the view has been still for VIEW_SETTLE_MS and everything that depends on it —
 // the area the particles live in, and how many of them that area gets — has been worked
-// out again, over fresh particles, faded in. This is web's behaviour too (it hides on
-// movestart/zoomstart and waits for leaflet-velocity to settle). Drawing through a
-// gesture shows a field for ground the screen has already moved off, and zooming out
+// out again, over fresh particles, faded in. Web does the same (hooks/use-map-canvas).
+// Drawing through a gesture shows a field for ground the screen has already moved off, and zooming out
 // leaves the old particles bunched where the view used to be.
 //
-// Density is set by the screen, as on web (leaflet-velocity: viewport pixels times
-// particleMultiplier) — here by the part of it the forecast disc covers, so it thins as
+// Density is set by the screen, as on web (viewport pixels times particleMultiplier):
+// by the part of it the forecast disc covers, so it thins as
 // the disc shrinks on screen when zooming out.
 //
 // The view arrives as a ref, read on each frame, not as a prop: the map reports a new
@@ -42,17 +48,6 @@ import type { VelocityField } from "../../lib/weather/velocity"
 // Drawn only on a flat map: a tilted view's perspective is not modelled, so the trails are
 // cleared rather than drawn in the wrong place.
 const MAX_PITCH_DEGREES = 1
-// Visual drift speed: a 1 m/s flow crosses this many screen pixels per second.
-const PIXELS_PER_SECOND_PER_METRE_SECOND = 8
-// A long frame (a stall, the app backgrounded) must not fling every particle across the map.
-const MAX_FRAME_SECONDS = 0.05
-
-export const WIND_FADE_IN_MS = 300
-export const WIND_TRAIL_OPACITY = 0.85
-export const WIND_HEAD_WIDTH = 4.5
-// Longer than a plain streak, so the tail still reads behind the head in a light wind.
-const WIND_TAIL_SECONDS = 0.7
-const WIND_MIN_TAIL_PX = 10
 
 export function VelocityOverlay({
   field,
@@ -61,7 +56,7 @@ export function VelocityOverlay({
   color,
   // Web's planner density for wind.
   particleMultiplier = 0.0016,
-  headWidth = WIND_HEAD_WIDTH,
+  headWidth = COMET_HEAD_WIDTH,
   disc,
 }: {
   field: VelocityField
@@ -79,7 +74,7 @@ export function VelocityOverlay({
   const tail1 = useSharedValue<SkPoint[]>([])
   const tail2 = useSharedValue<SkPoint[]>([])
   const heads = useSharedValue<SkPoint[]>([])
-  // Held at 0 while the trails are away, then ramped up to WIND_TRAIL_OPACITY.
+  // Held at 0 while the trails are away, then ramped up to WIND_OPACITY.
   const opacity = useSharedValue(0)
   const sizeRef = useRef(size)
   const hasSize = size.width > 0 && size.height > 0
@@ -146,9 +141,9 @@ export function VelocityOverlay({
         if (particles !== null) {
           if (dt > 0) {
             const segments = advanceFrame(particles, field, view, sizeRef.current, dt, {
-              pixelsPerSecondPerMetreSecond: PIXELS_PER_SECOND_PER_METRE_SECOND,
-              trailSeconds: WIND_TAIL_SECONDS,
-              minTrailPixels: WIND_MIN_TAIL_PX,
+              pixelsPerSecondPerMetreSecond: WIND_PIXELS_PER_SECOND_PER_METRE_SECOND,
+              trailSeconds: COMET_TAIL_SECONDS,
+              minTrailPixels: COMET_MIN_TAIL_PX,
             })
             const comets = cometShapes(segments)
             tails.forEach((tail, index) => tail.set(comets.tails[index]))
@@ -156,7 +151,7 @@ export function VelocityOverlay({
           }
           if (!fadeDone) {
             const progress = Math.min(1, (now - fadeStartedAt) / WIND_FADE_IN_MS)
-            opacity.set(progress * WIND_TRAIL_OPACITY)
+            opacity.set(progress * WIND_OPACITY)
             fadeDone = progress >= 1
           }
         }

@@ -1,8 +1,7 @@
 import type { VelocityField } from "./velocity-field"
 
-// Pure advection math for the mobile velocity overlay (M35 WP2) — no
-// platform/frontend dependency, so this can move to @shared later. The
-// backend grid is uniform today (one (u, v) stamped over the whole bbox,
+// Pure advection math for the wind animation on web and mobile: no platform
+// dependency. The backend grid is uniform today (one (u, v) stamped over the whole bbox,
 // plus a land mask for waves) but nothing here assumes that; it is written
 // for a general bilinear field.
 

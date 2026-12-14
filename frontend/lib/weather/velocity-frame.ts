@@ -26,7 +26,8 @@ export const MIN_TRAIL_PX = 4
 export const MAX_TRAIL_PX = 40
 
 export type ScreenPoint = { x: number; y: number }
-export type Segment = [from: ScreenPoint, to: ScreenPoint]
+/** One particle's trail: its tip, its head, and the flow speed under it. */
+export type Segment = [from: ScreenPoint, to: ScreenPoint, metresPerSecond: number]
 
 /** Mean wind (or wave) magnitude in m/s over the unmasked cells, 0 if there are none. */
 export function meanSpeed(field: VelocityField): number {
@@ -67,9 +68,8 @@ export type AdvanceFrameOptions = {
 }
 
 /**
- * How many particles a screen of this size gets. Web sizes it the same way —
- * leaflet-velocity draws `viewport pixels * particleMultiplier` — so the density a paddler
- * sees does not depend on how big the day's forecast area is.
+ * How many particles a screen of this size gets: its pixels times the multiplier, so the
+ * density a paddler sees does not depend on how big the day's forecast area is.
  */
 export function particleCountFor(
   size: { width: number; height: number },
@@ -113,8 +113,7 @@ export function forecastAreaPixels(
 
 /**
  * How many particles the forecast disc gets on this view: the multiplier times the part of
- * the screen the disc covers. Web's leaflet-velocity keeps a fixed count and lets the
- * cell's mask decide where it lands; here the density a paddler sees stays the same as the
+ * the screen the disc covers, so the density a paddler sees stays the same as the
  * disc grows and shrinks on screen, instead of blobbing when it is far out.
  */
 export function particleCountForForecast(
@@ -200,10 +199,23 @@ export function advanceFrame(
     )
     const tail = { x: head.x - directionX * trailLength, y: head.y - directionY * trailLength }
     if (!isOnScreen(tail, size) && !isOnScreen(head, size)) continue
-    segments.push([tail, head])
+    // Screen speed back to flow speed, which the trail's clamped length no longer says.
+    segments.push([tail, head, travelled / realDtSeconds / options.pixelsPerSecondPerMetreSecond])
   }
   return segments
 }
+
+// The look of the wind, the same on web and mobile.
+export const COMET_HEAD_WIDTH = 4.5
+// Longer than a plain streak, so the tail still reads behind the head in a light wind.
+export const COMET_TAIL_SECONDS = 0.7
+export const COMET_MIN_TAIL_PX = 10
+export const WIND_OPACITY = 0.85
+export const WIND_FADE_IN_MS = 300
+/** Visual drift speed: a 1 m/s flow crosses this many screen pixels per second. */
+export const WIND_PIXELS_PER_SECOND_PER_METRE_SECOND = 8
+/** A long frame (a stall, a hidden app or tab) must not fling every particle across the map. */
+export const MAX_FRAME_SECONDS = 0.05
 
 /**
  * The pieces of a comet's tail, from the tip to the head. Each is drawn wider and stronger than

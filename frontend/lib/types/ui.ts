@@ -30,20 +30,15 @@ export interface VelocityGridHeader {
 
 export interface VelocityGridLayer {
   header: VelocityGridHeader
-  // `null` marks a masked cell — leaflet-velocity treats it as out-of-field and
+  // `null` marks a masked cell — it is out of the field and
   // spawns no particle there. Used to clip a field to a disc (the forecast cell).
   data: (number | null)[]
 }
 
 // Shape returned by the wind-vectors and wave-vectors endpoints.
-// `grid` is passed directly to leaflet-velocity; `source` labels the data origin.
+// `grid` is what the wind and swell layers draw; `source` labels the data origin.
 // (Tidal streams render as discrete diamonds, not a velocity field — see TidalDiamond.)
 export interface VelocityGridData {
   source?: "station" | "manual"
   grid: VelocityGridLayer[]
-}
-
-export interface VelocityLayerProps {
-  data: VelocityGridLayer[]
-  options?: Record<string, unknown>
 }

@@ -168,9 +168,16 @@ This method returns warnings surfaced on the day detail panel and as marker anno
 
 ---
 
-### 6. Velocity overlays — leaflet-velocity, wind and swell primary
+### 6. Velocity overlays — wind and swell primary
 
-`leaflet-velocity` (already installed) drives animated overlays on the itinerary map, targeting a Windy-like animated particle flow where speed and direction are immediately legible without reading numbers.
+Animated overlays on the itinerary map, where speed and direction are legible without reading
+numbers. **Wind** is comets: particles drifting with the flow, a round head with a tail that thins
+and fades. **Swell** is wave crests: short white dashes across the flow, one per data point, fading
+in place while the next appears a step further on. Web and mobile draw both from the same pure
+modules (`frontend/lib/weather/`: advection, comet and crest geometry, colour scale); only the
+canvas differs (`components/weather/wind-layer.tsx` and `swell-layer.tsx` on web, Skia on mobile).
+The colour and legend rules below that describe `leaflet-velocity` or a Beaufort ramp are the
+original M5 decision; `lib/weather/wind-scale.ts` is the scale in use.
 
 **Layer defaults and sources**:
 
@@ -228,28 +235,9 @@ simple-mode entries are synthesised into `TidalStreamEntry` rows so the read pat
 **Out of scope (roadmap):** automated tidal fetch via a user-supplied API key (BYOK) fills the same
 diamond entities once the manual model exists. See the product roadmap.
 
-**react-leaflet integration pattern** — `leaflet-velocity` is a vanilla Leaflet plugin with no react-leaflet wrapper. The correct integration is a `"use client"` component that:
-
-```tsx
-"use client"
-import { useEffect } from "react"
-import { useMap } from "react-leaflet"
-import L from "leaflet"
-import "leaflet-velocity"
-
-export function VelocityLayer({ data, options }: VelocityLayerProps) {
-  const map = useMap()
-  useEffect(() => {
-    if (!data) return
-    const layer = (L as any).velocityLayer({ displayValues: true, data, ...options })
-    layer.addTo(map)
-    return () => { map.removeLayer(layer) }
-  }, [map, data, options])
-  return null
-}
-```
-
-This pattern must not be varied (direct DOM manipulation, ref-based access) — doing so breaks react-leaflet's internal layer lifecycle management.
+**react-leaflet integration pattern** — each layer is a `"use client"` component that puts its own
+canvas in Leaflet's overlay pane and draws on it every frame (`hooks/use-map-canvas.ts`). The canvas
+is cleared as soon as the map zooms or pans, and rebuilt and faded in once the view has been still.
 
 ---
 
@@ -634,3 +622,4 @@ milestone, since the position/content boundary drawn here is what defines "leak.
 | Weather sweep spacing corrected after the first M32 implementation: the daily and 6h sweeps partition the due days instead of both fetching happening/imminent days; the 6h sweep is bound by the same 10-day horizon (it previously fetched a long happening trip's days past it, four times a day); both run on `crontab` times, because interval entries restart their countdown whenever beat restarts and a 24h one never fired on a box deployed more than daily; per-day forecast cache TTL is 1h, since a 6h TTL made every 6h sweep read the previous sweep's cached result; a `NULL` `last_accessed_at` now counts as dormant, with new trips stamped on creation and existing rows backfilled from their last edit, since treating `NULL` as active kept every trip unopened since the migration fetched indefinitely. | refines §1a items 3–4; `Api/celery_app.py` beat schedule | 2026-09-16 | §1a. `Tasks/weather_beat_task.py`, `Api/celery_app.py`, `Services/open_meteo_service.py`, `Models/trip.py`, migration `92fbca47995b`. Plan: the M32 plan |
 | Gear types with a `personal \| shareable` nature decide what may cover a group requirement: personal gear never does, a typed requirement takes only its own type, one item covers one requirement per trip, enforced for online and offline contributions. Types are user-creatable with find-or-create by slug or name, so an existing type's nature cannot be changed by re-creating it. "Is this your only one / is it on your own kit?" is a client confirmation, not a server rule. Existing rows typed only when named exactly as a default. | M6 / M6b | 2026-12-09 | Inventory & Gear "Gear types". `Models/gear_type.py`, `Services/gear_type_service.py`, `Resources/gear_type_resource.py`, migration `c3a7e91d4b20`. Plan: the M44 plan |
 | A group requirement is given its gear type when it is named: mobile proposes the closest shareable types and creates one when nothing matches, in place of the optional type and the category chips. Untyped requirements ask for a type before offering gear, and paperwork offers none. Any crew member may fill a missing type; a set one is not changed. Web not yet aligned. | M6 / M6b | 2026-12-14 | Inventory & Gear "Gear types". `frontend/lib/inventory/suggest.ts`, `Services/inventory_service.py` `type_requirement`, `mobile/components/inventory/` |
+| Web drops `leaflet-velocity` for its own canvas layers, drawing the same comets and crests as mobile from shared modules: one look and one set of rules on both clients, and none of the library teardown workarounds. | M35 | 2026-12-14 | §6. `frontend/hooks/use-map-canvas.ts`, `components/weather/`, `lib/weather/` |

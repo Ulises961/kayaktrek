@@ -2,12 +2,12 @@
  * Ambient wind field for the landing hero — SYNTHESIZED, decorative only.
  *
  * This is not real forecast data. It exists to give the landing map gentle
- * motion and carry the palette via leaflet-velocity's colour ramp. It must
+ * motion and carry the palette via the wind layer's colour ramp. It must
  * never be shown with a legend, scale, or timestamp (that would imply a
  * trustable forecast). Real velocity data lives in the M5 planner overlays.
  * Being wind (not current) it is free to drift over land and sea alike.
  *
- * Output matches the leaflet-velocity GRIB-style shape: two layers (u, v),
+ * Output matches the backend's GRIB-style grid shape: two layers (u, v),
  * each a row-major grid from la1/lo1 (top-left) to la2/lo2 (bottom-right).
  */
 import type { VelocityGridLayer } from "@/lib/types/ui"
@@ -97,7 +97,6 @@ export function ambientWind(bounds: Bounds = MED_BOUNDS, nx = 28, ny = 24): Velo
 // bug: zoomed out it reads as a dislocated animated square with hard edges. A
 // disc with a soft rim + a drawn contour ring reads as an intentional chart
 // annotation ("conditions over this passage"), not a full-coverage forecast.
-// Same primitive will move into the shared VelocityLayer for the M5 planner.
 
 export type ForecastCell = {
   center: [number, number] // [lat, lon]

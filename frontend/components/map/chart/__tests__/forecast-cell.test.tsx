@@ -14,24 +14,23 @@ vi.mock("react-leaflet", () => ({
   useMapEvents: vi.fn(() => ({ getZoom: () => 8 })),
 }))
 
-// A stand-in for the real VelocityLayer that reports which fields it was handed
-// and — via a per-mount id — whether the shell kept the same instance alive or
-// tore it down and built a fresh one.
+// Stand-ins for the real layers that report which field they were handed and —
+// via a per-mount id — whether the shell kept the same instance alive or tore it
+// down and built a fresh one.
 let nextInstanceId = 0
-vi.mock("@/components/weather/velocity-layer", () => ({
-  VelocityLayer: ({ options }: { options: Record<string, unknown> }) => {
-    const instance = React.useRef<number | null>(null)
-    if (instance.current === null) instance.current = ++nextInstanceId
-    const scale = (options.colorScale as string[])[0]
-    return <div data-testid={`velocity-${scale}`} data-instance={instance.current} />
-  },
+function LayerStandIn({ kind, data }: { kind: string; data: { data: number[] }[] }) {
+  const [instance] = React.useState(() => ++nextInstanceId)
+  return <div data-testid={`${kind}-layer`} data-value={data[0].data[0]} data-instance={instance} />
+}
+vi.mock("@/components/weather/wind-layer", () => ({
+  WindLayer: (props: { data: { data: number[] }[] }) => <LayerStandIn kind="wind" {...props} />,
+}))
+vi.mock("@/components/weather/swell-layer", () => ({
+  SwellLayer: (props: { data: { data: number[] }[] }) => <LayerStandIn kind="swell" {...props} />,
 }))
 
 import { ForecastCellShell, type ForecastCellLayer } from "../forecast-cell"
 import type { VelocityGridLayer } from "@/lib/types/ui"
-
-const WIND_SCALE = ["#0d47a1", "#d50000"]
-const SWELL_SCALE = ["#ffffff", "#e8f4fc"]
 
 function grid(value: number): VelocityGridLayer[] {
   return [
@@ -55,16 +54,8 @@ function grid(value: number): VelocityGridLayer[] {
   ]
 }
 
-const WIND: ForecastCellLayer = {
-  key: "wind",
-  grid: grid(1),
-  options: { colorScale: WIND_SCALE },
-}
-const SWELL: ForecastCellLayer = {
-  key: "swell",
-  grid: grid(2),
-  options: { colorScale: SWELL_SCALE },
-}
+const WIND: ForecastCellLayer = { key: "wind", kind: "wind", grid: grid(1) }
+const SWELL: ForecastCellLayer = { key: "swell", kind: "swell", grid: grid(2) }
 
 const CENTER: [number, number] = [50.3, -4.1]
 
@@ -78,33 +69,25 @@ describe("ForecastCellShell", () => {
     render(<ForecastCellShell layers={[WIND, SWELL]} center={CENTER} radiusKm={20} />)
     expect(screen.getAllByTestId("cell-ring")).toHaveLength(1)
     expect(screen.getAllByTestId("cell-note")).toHaveLength(1)
-    expect(screen.getByTestId(`velocity-${WIND_SCALE[0]}`)).toBeInTheDocument()
-    expect(screen.getByTestId(`velocity-${SWELL_SCALE[0]}`)).toBeInTheDocument()
+    expect(screen.getByTestId("wind-layer")).toHaveAttribute("data-value", "1")
+    expect(screen.getByTestId("swell-layer")).toHaveAttribute("data-value", "2")
   })
 
-  it("keeps each field's options paired with its own grid when one is toggled off", () => {
+  it("keeps each field drawn from its own grid when one is toggled off", () => {
     const { rerender } = render(
       <ForecastCellShell layers={[WIND, SWELL]} center={CENTER} radiusKm={20} />,
     )
-    const swellInstance = screen
-      .getByTestId(`velocity-${SWELL_SCALE[0]}`)
-      .getAttribute("data-instance")
+    const swellInstance = screen.getByTestId("swell-layer").getAttribute("data-instance")
 
     // Wind off: the wind field goes, the swell field stays — and stays swell.
     rerender(<ForecastCellShell layers={[SWELL]} center={CENTER} radiusKm={20} />)
-    expect(screen.queryByTestId(`velocity-${WIND_SCALE[0]}`)).not.toBeInTheDocument()
-    expect(screen.getByTestId(`velocity-${SWELL_SCALE[0]}`)).toHaveAttribute(
-      "data-instance",
-      swellInstance,
-    )
+    expect(screen.queryByTestId("wind-layer")).not.toBeInTheDocument()
+    expect(screen.getByTestId("swell-layer")).toHaveAttribute("data-instance", swellInstance)
 
-    // Wind back on: it returns painted in the wind scale, and the swell field it
+    // Wind back on: it returns drawn as wind, and the swell field it
     // sits next to was never rebuilt to make room for it.
     rerender(<ForecastCellShell layers={[WIND, SWELL]} center={CENTER} radiusKm={20} />)
-    expect(screen.getByTestId(`velocity-${WIND_SCALE[0]}`)).toBeInTheDocument()
-    expect(screen.getByTestId(`velocity-${SWELL_SCALE[0]}`)).toHaveAttribute(
-      "data-instance",
-      swellInstance,
-    )
+    expect(screen.getByTestId("wind-layer")).toBeInTheDocument()
+    expect(screen.getByTestId("swell-layer")).toHaveAttribute("data-instance", swellInstance)
   })
 })

@@ -3,41 +3,26 @@
 import { useMemo, useState } from "react"
 import { Circle, Marker, useMapEvents } from "react-leaflet"
 import L from "leaflet"
-import { VelocityLayer } from "@/components/weather/velocity-layer"
+import { SwellLayer } from "@/components/weather/swell-layer"
+import { WindLayer, type WindLayerProps } from "@/components/weather/wind-layer"
 import { cellForRoutes, WIND_COLOR_SCALE } from "@/lib/landing/ambient-wind"
 import type { VelocityGridLayer } from "@/lib/types/ui"
 import { CHART_INK as INK, CHART_PAPER_GLOW as PAPER_GLOW } from "./chart-theme"
 
 // Ambient, decorative wind — carries motion + palette. No legend: see
 // lib/landing/ambient-wind.ts for why this must never read as a forecast.
-//
-// Streak length = (velocityScale × magnitude) × (frames the trail survives).
-// - velocityScale → distance a particle travels per frame: governs BOTH on-screen
-//   motion speed AND streak length, decoupled from colour (which reads the real m/s
-//   magnitude). Kept deliberately low so the gentle breeze drifts slowly — fast
-//   particles would read as a gale even though the colour band says "calm".
-// - opacity → trail-fade (how much of the previous frame is kept). High + dense
-//   = smear; with the per-zoom multiplier holding the count down it can sit a bit
-//   higher for visible trails. particleAge keeps particles alive longer (steadier).
-// - min/maxVelocity → the wind-speed window the colour ramp spans. 0–10 m/s maps
-//   WIND_COLOR_SCALE's calm blue→teal band; the gentle field stays well inside it.
-const VELOCITY_BASE = {
-  colorScale: WIND_COLOR_SCALE,
-  velocityScale: 0.008,
-  particleAge: 90,
-  lineWidth: 1.8,
-  opacity: 0.8,
-  frameRate: 20,
-  minVelocity: 0,
-  maxVelocity: 10,
+// Painted in the chart's own blues, and drifting slowly: fast comets would read as a gale even
+// though the colour says "calm".
+const AMBIENT_WIND: Omit<WindLayerProps, "data" | "disc"> = {
+  colors: WIND_COLOR_SCALE,
+  headWidth: 3.5,
+  pixelsPerSecondPerMetreSecond: 5,
 }
 
-// Particle density vs zoom. leaflet-velocity ties particleCount to the viewport
-// (count = viewportPx × particleMultiplier), and masked cells only survive inside
-// the disc — so on-screen density inside the disc equals the multiplier. This
-// tapers it deliberately: fewer particles zoomed OUT (a clean, sparse patch, never
-// a thick blob), more as you zoom IN and the cell opens up. Flip the exponent sign
-// to reverse the feel; clamps stop it ever blobbing (max) or emptying (min).
+// Particle density vs zoom, per pixel of the disc on screen. This tapers it deliberately: fewer
+// particles zoomed OUT (a clean, sparse patch, never a thick blob), more as you zoom IN and the
+// cell opens up. Flip the exponent sign to reverse the feel; clamps stop it ever blobbing (max)
+// or emptying (min).
 const REF_ZOOM = 8
 const BASE_MULTIPLIER = 1 / 900
 function multiplierForZoom(zoom: number): number {
@@ -68,10 +53,12 @@ function noteIcon(radiusKm: number, illustrative: boolean): L.DivIcon {
 
 export type ForecastCellLayer = {
   // Stable per field, never positional: a field toggled off must not hand its
-  // slot — and its colour scale — to the field that shifts up into it.
+  // slot — and its drawing — to the field that shifts up into it.
   key: string
+  kind: "wind" | "swell"
   grid: VelocityGridLayer[]
-  options: Record<string, unknown>
+  /** How a wind field is painted, when not as the planner paints it. */
+  options?: Omit<WindLayerProps, "data" | "disc">
 }
 
 /**
@@ -94,12 +81,18 @@ export function ForecastCellShell({
 }) {
   const radiusM = radiusKm * 1000
   const southRim: [number, number] = [center[0] - radiusKm / 111, center[1]]
+  // Kept stable: the wind layer rebuilds its particles when the disc it is given changes.
+  const disc = useMemo(() => ({ center, radiusKm }), [center, radiusKm])
 
   return (
     <>
-      {layers.map((layer) => (
-        <VelocityLayer key={layer.key} data={layer.grid} options={layer.options} />
-      ))}
+      {layers.map((layer) =>
+        layer.kind === "wind" ? (
+          <WindLayer key={layer.key} data={layer.grid} disc={disc} {...layer.options} />
+        ) : (
+          <SwellLayer key={layer.key} data={layer.grid} />
+        ),
+      )}
       {/* Contour ring — chart neat-line language. Outline only: a fill would
           tint the map (the very "heatmap on top" we're removing). */}
       <Circle
@@ -134,16 +127,15 @@ export function ForecastCell({ positions }: { positions: [number, number][] }) {
   const [zoom, setZoom] = useState(() => map.getZoom())
 
   const cell = useMemo(() => cellForRoutes(positions), [positions])
-  // A NEW object each time zoom changes, so VelocityLayer's options effect fires
-  // and applies the multiplier in place (mutating a shared const would not).
+  // A new object only when the zoom changes, which is what rebuilds the particles.
   const options = useMemo(
-    () => ({ ...VELOCITY_BASE, particleMultiplier: multiplierForZoom(zoom) }),
+    () => ({ ...AMBIENT_WIND, particleMultiplier: multiplierForZoom(zoom) }),
     [zoom],
   )
 
   return (
     <ForecastCellShell
-      layers={[{ key: "ambient", grid: cell.grid, options }]}
+      layers={[{ key: "ambient", kind: "wind", grid: cell.grid, options }]}
       center={cell.center}
       radiusKm={cell.radiusKm}
       illustrative

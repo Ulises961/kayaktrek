@@ -3,16 +3,16 @@ import type { RefObject } from "react";
 
 import type { MapViewState } from "@shared/map/project-lng-lat";
 import { VIEW_SETTLE_MS } from "@shared/map/view-change";
-import { SWELL_STEP_SECONDS, SWELL_STEPS } from "@shared/weather/swell-dashes";
-import type { VelocityField } from "@mobile/lib/weather/velocity";
-
 import {
   SWELL_COLOR,
   SWELL_FADE_IN_MS,
-  SWELL_LEVELS,
   SWELL_MAX_OPACITY,
-  SwellOverlay,
-} from "../swell-overlay";
+  SWELL_STEP_SECONDS,
+  SWELL_STEPS,
+} from "@shared/weather/swell-dashes";
+import type { VelocityField } from "@mobile/lib/weather/velocity";
+
+import { SWELL_LEVELS, SwellOverlay } from "../swell-overlay";
 
 // Long enough for the overlay to have faded in and for dashes to be showing at some moment
 // of their cycle: the fade, then one full cycle.
