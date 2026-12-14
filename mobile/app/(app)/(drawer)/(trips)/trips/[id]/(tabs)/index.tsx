@@ -812,13 +812,7 @@ export default function TripMapScreen() {
           </Pressable>
         )}
 
-        {/* Dating a day is the server's (no queue behind it), so only with a connection. */}
-        <DayRail
-          days={days}
-          selectedDayId={selectedDayId}
-          onDayPress={handleDayPress}
-          onEditDate={isEditing && !isOffline ? setDateEditDayId : undefined}
-        />
+        <DayRail days={days} selectedDayId={selectedDayId} onDayPress={handleDayPress} />
         <DayDateEditor
           tripId={id}
           days={days}

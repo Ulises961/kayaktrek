@@ -1,7 +1,7 @@
 import { TRIP_STATE } from "@shared/dtos/trip"
 
 import { MUTATION_STATUS, type QueuedMutation } from "../../db/mutation-queue"
-import { applyPendingTripChanges, nextDay } from "../pending-trip-changes"
+import { applyPendingTripChanges } from "../pending-trip-changes"
 
 function queued(payload: Record<string, unknown>, entityId = "trip-1"): QueuedMutation {
   return {
@@ -50,11 +50,5 @@ describe("applyPendingTripChanges", () => {
 
   it("ignores another trip's changes", () => {
     expect(applyPendingTripChanges("trip-1", UNDER_WAY, [queued({ action: "pause" }, "trip-2")])).toEqual(UNDER_WAY)
-  })
-})
-
-describe("nextDay", () => {
-  it("is the calendar day after, across a month end", () => {
-    expect(nextDay("2026-10-31")).toBe("2026-11-01")
   })
 })

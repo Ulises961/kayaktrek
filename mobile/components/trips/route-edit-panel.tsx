@@ -1,4 +1,4 @@
-import { ArrowDownIcon, ArrowUpIcon } from "lucide-react-native"
+import { ArrowDownIcon, ArrowUpIcon, CalendarIcon } from "lucide-react-native"
 import type { ReactNode } from "react"
 import { Pressable, View } from "react-native"
 
@@ -43,7 +43,7 @@ export function RouteEditPanel({
   onSave: () => void
   onDiscard: () => void
   onDone: () => void
-  /** Absent without a connection, as the server owns the days' dates. */
+  /** Makes the header's date the way to change it. Absent without a connection, as the server owns the days' dates. */
   onEditDate?: () => void
   dayActions?: ReactNode
   tripActions?: ReactNode
@@ -59,7 +59,7 @@ export function RouteEditPanel({
             <>
               <View className="h-3 w-3 rounded-full" style={{ backgroundColor: getDayColor(day.dayNumber) }} />
               <Text className="text-base font-semibold">{`Day ${day.dayNumber}`}</Text>
-              {day.date && <Text className="text-sm text-muted-foreground">{formatDayDate(day.date)}</Text>}
+              <DayDate day={day} onPress={onEditDate} />
             </>
           )}
         </Row>
@@ -84,13 +84,6 @@ export function RouteEditPanel({
         </Stack>
       )}
 
-      {day && onEditDate && (
-        <Row className="flex-wrap gap-2">
-          <Button size="sm" variant="outline" onPress={onEditDate}>
-            Change date
-          </Button>
-        </Row>
-      )}
       {dayActions}
 
       {showStops && day && dayId && (
@@ -118,6 +111,23 @@ export function RouteEditPanel({
 
       {tripActions}
     </Stack>
+  )
+}
+
+function DayDate({ day, onPress }: { day: Day; onPress?: () => void }) {
+  if (!onPress) {
+    return day.date ? <Text className="text-sm text-muted-foreground">{formatDayDate(day.date)}</Text> : null
+  }
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${day.date ? "Change" : "Set"} the date of day ${day.dayNumber}`}
+      onPress={onPress}
+      className="min-h-10 flex-row items-center gap-1.5"
+    >
+      <CalendarIcon size={14} color={palette.ocean500} />
+      <Text className="text-sm text-primary underline">{day.date ? formatDayDate(day.date) : "Add date"}</Text>
+    </Pressable>
   )
 }
 

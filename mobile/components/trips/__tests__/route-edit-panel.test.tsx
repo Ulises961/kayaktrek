@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native"
 
 import type { Day } from "@shared/dtos/day"
+import { formatDayDate } from "@shared/utils/date"
 
 import { routeFromDays } from "../../../lib/itinerary/route-draft"
 import type { EditableRoute } from "../../../lib/itinerary/route-edits"
@@ -125,11 +126,28 @@ describe("RouteEditPanel", () => {
     const onEditDate = jest.fn()
     const { onDone } = await open({ onEditDate })
 
-    await fireEvent.press(screen.getByText("Change date"))
+    await fireEvent.press(screen.getByLabelText("Change the date of day 1"))
     await fireEvent.press(screen.getByText("Done"))
 
     expect(onEditDate).toHaveBeenCalledTimes(1)
     expect(onDone).toHaveBeenCalledTimes(1)
+  })
+
+  it("offers to add a date to a day that has none", async () => {
+    const onEditDate = jest.fn()
+    await open({ day: { ...DAY_1, date: null }, onEditDate })
+
+    expect(screen.getByText("Add date")).toBeTruthy()
+    await fireEvent.press(screen.getByLabelText("Set the date of day 1"))
+
+    expect(onEditDate).toHaveBeenCalledTimes(1)
+  })
+
+  it("shows the date as plain text when it cannot be changed", async () => {
+    await open()
+
+    expect(screen.getByText(formatDayDate("2026-06-01"))).toBeTruthy()
+    expect(screen.queryByLabelText("Change the date of day 1")).toBeNull()
   })
 
   it("still offers the trip's actions before there is any day", async () => {

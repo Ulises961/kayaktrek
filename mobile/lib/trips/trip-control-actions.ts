@@ -1,10 +1,8 @@
 import { Alert } from "react-native"
 
-import { formatDayDate } from "@shared/utils/date"
-
 import { MUTATION_ENTITY, MUTATION_OPERATION, enqueueMutation } from "../db/mutation-queue"
 import { requestPush } from "../db/push-pending"
-import { TRIP_ACTION, type TripAction, nextDay } from "./pending-trip-changes"
+import { TRIP_ACTION, type TripAction } from "./pending-trip-changes"
 
 const CONFIRMATIONS: Record<TripAction, { title: string; message: string; button: string }> = {
   [TRIP_ACTION.PAUSE]: {
@@ -30,7 +28,7 @@ const CONFIRMATIONS: Record<TripAction, { title: string; message: string; button
 }
 
 // M9d WP5: the leader's changes to a trip under way go through the queue and are sent at
-// once when there is signal. Both the Details tab's controls and the header's paused banner
+// once when there is signal. Both the edit sheet's controls and the header's paused banner
 // run them, so the confirmations and the queueing live here, once.
 async function queue(tripId: string, payload: Record<string, unknown>) {
   await enqueueMutation({
@@ -48,14 +46,5 @@ export function confirmTripAction(tripId: string, action: TripAction) {
   Alert.alert(title, message, [
     { text: "Cancel", style: "cancel" },
     { text: button, style: destructive ? "destructive" : "default", onPress: () => queue(tripId, { action }) },
-  ])
-}
-
-export function confirmTripExtend(tripId: string, dateTo: string) {
-  const newEnd = nextDay(dateTo)
-  // Only the end date moves: a day on the route is added on web.
-  Alert.alert("Extend the trip by a day?", `It will end on ${formatDayDate(newEnd)}. No day is added to the route.`, [
-    { text: "Cancel", style: "cancel" },
-    { text: "Extend trip", onPress: () => queue(tripId, { dateTo: newEnd }) },
   ])
 }

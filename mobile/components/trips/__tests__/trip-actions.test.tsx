@@ -15,9 +15,9 @@ jest.mock("../../../lib/db/push-pending", () => ({ requestPush: jest.fn() }))
 
 const mockStartTrip = startTrip as jest.Mock
 
-function show(state: TripState, onStarted = jest.fn()) {
+function show(state: TripState, onStarted = jest.fn(), isPaused = false) {
   return render(
-    <TripActions tripId="trip-1" status={{ state, isPaused: false, dateTo: "2026-06-16" }} onStarted={onStarted} />,
+    <TripActions tripId="trip-1" status={{ state, isPaused, dateTo: "2026-06-16" }} onStarted={onStarted} />,
   )
 }
 
@@ -39,14 +39,19 @@ describe("TripActions", () => {
     expect(mockStartTrip).toHaveBeenCalledWith("trip-1")
   })
 
-  it("offers pause, finish and one more day for a trip under way", async () => {
+  it("offers pause and finish for a trip under way", async () => {
     const { getByTestId, getByText, queryByTestId } = await show(TRIP_STATE.HAPPENING)
 
     expect(getByText("Whole trip")).toBeTruthy()
     expect(getByTestId("trip-pause")).toBeTruthy()
     expect(getByTestId("trip-finish")).toBeTruthy()
-    expect(getByText("Extend by a day")).toBeTruthy()
     expect(queryByTestId("trip-start")).toBeNull()
+  })
+
+  it("draws no empty frame for a paused trip, whose actions are in the header", async () => {
+    const { queryByTestId } = await show(TRIP_STATE.HAPPENING, jest.fn(), true)
+
+    expect(queryByTestId("trip-action-zone")).toBeNull()
   })
 
   it("draws nothing for a finished trip", async () => {

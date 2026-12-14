@@ -43,10 +43,3 @@ export function applyPendingTripChanges(tripId: string, base: TripStatus, pendin
     }
   }, base)
 }
-
-/** The calendar day after an ISO date, for "extend the trip by a day". */
-export function nextDay(isoDate: string): string {
-  const date = new Date(`${isoDate}T00:00:00Z`)
-  date.setUTCDate(date.getUTCDate() + 1)
-  return date.toISOString().slice(0, 10)
-}

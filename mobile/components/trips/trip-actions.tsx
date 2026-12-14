@@ -20,9 +20,10 @@ export function TripActions({
   onStarted: () => void
 }) {
   const { pending } = useQueuedChanges()
-  const { state } = applyPendingTripChanges(tripId, status, pending)
+  const { state, isPaused } = applyPendingTripChanges(tripId, status, pending)
 
-  if (state !== TRIP_STATE.BUILDING && state !== TRIP_STATE.HAPPENING) return null
+  // A paused trip's Resume and Abort are in the header, which leaves nothing to frame here.
+  if (state !== TRIP_STATE.BUILDING && (state !== TRIP_STATE.HAPPENING || isPaused)) return null
 
   return (
     <Stack className="mt-2 gap-3 rounded-lg border border-primary/30 p-4" testID="trip-action-zone">
