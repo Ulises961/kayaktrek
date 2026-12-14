@@ -11,6 +11,7 @@ import type { Particle } from "../advection"
 import {
   advanceFrame,
   cometShapes,
+  COMET_TAIL_STEPS,
   type ScreenPoint,
   AREA_PADDING_PX,
   DEFAULT_TRAIL_SECONDS,
@@ -416,52 +417,56 @@ describe("particleCountForForecast", () => {
   })
 })
 
-// A comet is a streak drawn as a head dot and a tail that widens into it.
+// A comet is a streak drawn as a head dot and a tail that widens and strengthens towards it.
 describe("cometShapes", () => {
   const streak = (y: number) =>
     [
       { x: 0, y },
-      { x: 10, y },
+      { x: 30, y },
     ] as [ScreenPoint, ScreenPoint]
 
-  it("gives each streak a head where the particle is and a triangle from its tail to the head's edges", () => {
-    const { tails, heads } = cometShapes([streak(5)], 4, 100)
-
-    expect(heads).toEqual([{ x: 10, y: 5 }])
-    expect(tails).toEqual([
-      { x: 0, y: 5 },
-      { x: 10, y: 7 },
-      { x: 10, y: 3 },
-    ])
+  it("puts a head where the particle is", () => {
+    expect(cometShapes([streak(5)]).heads).toEqual([{ x: 30, y: 5 }])
   })
 
-  it("keeps the base square to the way the comet travels", () => {
-    const { tails } = cometShapes(
+  it("cuts the tail into equal pieces, one per step, from the tip to the head", () => {
+    const { tails } = cometShapes([streak(5)])
+
+    expect(tails).toHaveLength(COMET_TAIL_STEPS.length)
+    expect(tails).toEqual([
       [
-        [
-          { x: 0, y: 0 },
-          { x: 0, y: 10 },
-        ],
+        { x: 0, y: 5 },
+        { x: 10, y: 5 },
       ],
-      4,
-      100,
-    )
-
-    expect(tails).toEqual([
-      { x: 0, y: 0 },
-      { x: -2, y: 10 },
-      { x: 2, y: 10 },
+      [
+        { x: 10, y: 5 },
+        { x: 20, y: 5 },
+      ],
+      [
+        { x: 20, y: 5 },
+        { x: 30, y: 5 },
+      ],
     ])
   })
 
-  it("draws no more comets than it is allowed", () => {
-    const { tails, heads } = cometShapes([streak(1), streak(2), streak(3)], 4, 2)
+  it("keeps the pieces of every comet together by step, so each step is drawn in one go", () => {
+    const { tails, heads } = cometShapes([streak(1), streak(2)])
 
     expect(heads).toHaveLength(2)
-    expect(tails).toHaveLength(6)
+    for (const step of tails) expect(step).toHaveLength(4)
+    expect(tails[0].map((point) => point.y)).toEqual([1, 1, 2, 2])
+  })
+
+  it("makes each step wider and stronger than the one behind it, and narrower than the head", () => {
+    COMET_TAIL_STEPS.forEach((step, index) => {
+      expect(step.width).toBeGreaterThan(COMET_TAIL_STEPS[index - 1]?.width ?? 0)
+      expect(step.opacity).toBeGreaterThan(COMET_TAIL_STEPS[index - 1]?.opacity ?? 0)
+      expect(step.width).toBeLessThan(1)
+      expect(step.opacity).toBeLessThanOrEqual(1)
+    })
   })
 
   it("is empty with nothing to draw", () => {
-    expect(cometShapes([], 4, 100)).toEqual({ tails: [], heads: [] })
+    expect(cometShapes([])).toEqual({ tails: COMET_TAIL_STEPS.map(() => []), heads: [] })
   })
 })

@@ -206,27 +206,31 @@ export function advanceFrame(
 }
 
 /**
- * The shapes that make each streak a comet: a head where the particle is, and a triangle from the
- * streak's tail to the two edges of the head, `headWidth` apart. `tails` holds three corners per
- * comet (tip, edge, edge), `heads` one point. No more than `maxComets` are returned.
+ * The pieces of a comet's tail, from the tip to the head. Each is drawn wider and stronger than
+ * the one behind it, so the tail thins and fades away. Both are fractions of the head's.
  */
-export function cometShapes(
-  segments: Segment[],
-  headWidth: number,
-  maxComets: number,
-): { tails: ScreenPoint[]; heads: ScreenPoint[] } {
-  const tails: ScreenPoint[] = []
+export const COMET_TAIL_STEPS = [
+  { width: 0.35, opacity: 0.35 },
+  { width: 0.6, opacity: 0.6 },
+  { width: 0.85, opacity: 0.85 },
+]
+
+/**
+ * The shapes that make each streak a comet: a head where the particle is, and its tail cut into
+ * one piece per step of COMET_TAIL_STEPS. `tails` holds, for each step, two points (a line) per
+ * comet, so that a whole step is drawn in one go.
+ */
+export function cometShapes(segments: Segment[]): { tails: ScreenPoint[][]; heads: ScreenPoint[] } {
+  const tails: ScreenPoint[][] = COMET_TAIL_STEPS.map(() => [])
   const heads: ScreenPoint[] = []
-  for (const [tip, head] of segments.slice(0, maxComets)) {
-    const length = Math.hypot(head.x - tip.x, head.y - tip.y)
-    // Half the head's width, square to the way the comet travels.
-    const acrossX = (-(head.y - tip.y) / length) * (headWidth / 2)
-    const acrossY = ((head.x - tip.x) / length) * (headWidth / 2)
-    tails.push(
-      tip,
-      { x: head.x + acrossX, y: head.y + acrossY },
-      { x: head.x - acrossX, y: head.y - acrossY },
-    )
+  for (const [tip, head] of segments) {
+    const along = (fraction: number) => ({
+      x: tip.x + (head.x - tip.x) * fraction,
+      y: tip.y + (head.y - tip.y) * fraction,
+    })
+    tails.forEach((step, index) => {
+      step.push(along(index / tails.length), along((index + 1) / tails.length))
+    })
     heads.push(head)
   }
   return { tails, heads }

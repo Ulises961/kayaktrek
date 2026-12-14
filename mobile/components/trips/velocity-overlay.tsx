@@ -1,4 +1,4 @@
-import { Canvas, Points, Vertices, type SkPoint } from "@shopify/react-native-skia"
+import { Canvas, Group, Points, type SkPoint } from "@shopify/react-native-skia"
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react"
 import { StyleSheet } from "react-native"
 import { useSharedValue } from "react-native-reanimated"
@@ -9,6 +9,7 @@ import { VIEW_SETTLE_MS, viewChanged } from "@shared/map/view-change"
 import {
   advanceFrame,
   AREA_PADDING_PX,
+  COMET_TAIL_STEPS,
   cometShapes,
   particleCountFor,
   particleCountForForecast,
@@ -53,12 +54,6 @@ export const WIND_HEAD_WIDTH = 4.5
 const WIND_TAIL_SECONDS = 0.7
 const WIND_MIN_TAIL_PX = 10
 
-// Skia reads one colour for every vertex without checking how many there are, so the list is
-// fixed and longer than any frame needs, and the frame is cut to match it. White with the
-// tip clear: `modulate` turns that into the paint's wind colour, fading away along the tail.
-const MAX_COMETS = 1024
-const TAIL_COLORS = Array.from({ length: MAX_COMETS }, () => ["rgba(255,255,255,0)", "white", "white"]).flat()
-
 export function VelocityOverlay({
   field,
   viewRef,
@@ -79,7 +74,10 @@ export function VelocityOverlay({
   /** The forecast area, [latitude, longitude] and a radius: density follows how much of the screen it covers. */
   disc?: { center: [number, number]; radiusKm: number }
 }) {
-  const tails = useSharedValue<SkPoint[]>([])
+  // One list of points per step of the tail (COMET_TAIL_STEPS), from the tip to the head.
+  const tail0 = useSharedValue<SkPoint[]>([])
+  const tail1 = useSharedValue<SkPoint[]>([])
+  const tail2 = useSharedValue<SkPoint[]>([])
   const heads = useSharedValue<SkPoint[]>([])
   // Held at 0 while the trails are away, then ramped up to WIND_TRAIL_OPACITY.
   const opacity = useSharedValue(0)
@@ -94,6 +92,7 @@ export function VelocityOverlay({
 
   useEffect(() => {
     if (!hasSize) return
+    const tails = [tail0, tail1, tail2]
 
     // Null while the trails are away (before the first view, and while the map moves).
     let particles: Particle[] | null = null
@@ -108,7 +107,7 @@ export function VelocityOverlay({
     function takeTrailsAway(now: number) {
       particles = null
       changedAt = now
-      tails.set([])
+      for (const tail of tails) tail.set([])
       heads.set([])
       opacity.set(0)
     }
@@ -151,8 +150,8 @@ export function VelocityOverlay({
               trailSeconds: WIND_TAIL_SECONDS,
               minTrailPixels: WIND_MIN_TAIL_PX,
             })
-            const comets = cometShapes(segments, headWidth, MAX_COMETS)
-            tails.set(comets.tails)
+            const comets = cometShapes(segments)
+            tails.forEach((tail, index) => tail.set(comets.tails[index]))
             heads.set(comets.heads)
           }
           if (!fadeDone) {
@@ -167,13 +166,26 @@ export function VelocityOverlay({
     frame = requestAnimationFrame(tick)
 
     return () => cancelAnimationFrame(frame)
-  }, [field, hasSize, viewRef, tails, heads, opacity, disc, particleMultiplier, headWidth])
+  }, [field, hasSize, viewRef, tail0, tail1, tail2, heads, opacity, disc, particleMultiplier])
 
   if (!hasSize) return null
 
   return (
     <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Vertices vertices={tails} colors={TAIL_COLORS} blendMode="modulate" color={color} opacity={opacity} />
+      {/* A group's opacity multiplies with the fade in on the line inside it. */}
+      {[tail0, tail1, tail2].map((points, index) => (
+        <Group key={index} opacity={COMET_TAIL_STEPS[index].opacity}>
+          <Points
+            points={points}
+            mode="lines"
+            color={color}
+            style="stroke"
+            strokeWidth={COMET_TAIL_STEPS[index].width * headWidth}
+            strokeCap="butt"
+            opacity={opacity}
+          />
+        </Group>
+      ))}
       <Points
         points={heads}
         mode="points"
