@@ -54,7 +54,7 @@ export const SWELL_SKIP_PROBABILITY = 0.2
 // The lattice keeps its points between these on screen: closer is a crowd, further leaves too
 // little in the field to read. Spacing is halved or doubled until it is under the maximum,
 // which leaves it above half of it — so the minimum follows from the maximum.
-export const SWELL_MAX_SPACING_PIXELS = 72
+export const SWELL_MAX_SPACING_PIXELS = 48
 export const SWELL_MIN_SPACING_PIXELS = SWELL_MAX_SPACING_PIXELS / 2
 // Points this far (px) outside the screen are kept, so a dash does not pop in at the edge.
 export const SWELL_VISIBLE_PADDING_PIXELS = 80
@@ -169,8 +169,8 @@ function flowDirectionOnScreen(
 /**
  * The points a swell dash is drawn at. They are the field's own data points when those are a
  * comfortable distance apart on screen; zoomed far in they are filled in between (the field
- * is interpolated), and zoomed far out they are thinned, so they are always between 36 and
- * 72 px apart. The lattice is anchored to the field's corner, so it does not shift when the
+ * is interpolated), and zoomed far out they are thinned, so they are always between
+ * SWELL_MIN_SPACING_PIXELS and SWELL_MAX_SPACING_PIXELS apart. The lattice is anchored to the field's corner, so it does not shift when the
  * map is panned, and only points on or near the screen are kept.
  *
  * With `chaos` above 0 the points are not on that lattice exactly: each is nudged by up to

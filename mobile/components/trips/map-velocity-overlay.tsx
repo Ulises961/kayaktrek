@@ -19,12 +19,11 @@ import { SwellOverlay } from "./swell-overlay"
 import { VelocityOverlay } from "./velocity-overlay"
 import { WindGradient, WindLegend } from "./wind-legend"
 
-// Wind's look: web's planner values (map-core.tsx WIND_OPTIONS: 2.5 px lines), with the density
-// a little above web's 0.0016, where a phone's small screen read as sparse. It was 0.0026, but on a
-// release build on the Mi 8 about a quarter of frames ran late with the layers on, so it was cut by
-// roughly 30% to give the JavaScript thread less to move each frame.
+// Wind's density, a little above web's 0.0016 (map-core.tsx WIND_OPTIONS), where a phone's small
+// screen read as sparse. It was 0.0026, but on a release build on the Mi 8 about a quarter of
+// frames ran late with the layers on, so it was cut by roughly 30% to give the JavaScript thread
+// less to move each frame.
 export const WIND_PARTICLE_MULTIPLIER = 0.0018
-export const WIND_STROKE_WIDTH = 2.5
 
 // The zoom and locate controls under this one, plus the gaps between them.
 const ABOVE_LOCATE = 144
@@ -171,7 +170,6 @@ export function MapVelocityOverlay({
           size={size}
           color={windSpeedColor(meanSpeed(wind.field ?? windField))}
           particleMultiplier={WIND_PARTICLE_MULTIPLIER}
-          strokeWidth={WIND_STROKE_WIDTH}
           disc={disc}
         />
       )}

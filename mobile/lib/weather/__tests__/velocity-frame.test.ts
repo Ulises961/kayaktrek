@@ -9,6 +9,8 @@ import {
 import type { Particle } from "../advection"
 import {
   advanceFrame,
+  cometShapes,
+  type ScreenPoint,
   AREA_PADDING_PX,
   DEFAULT_TRAIL_SECONDS,
   forecastAreaPixels,
@@ -325,5 +327,34 @@ describe("particleCountForForecast", () => {
     expect(particleCountForForecast(view, size, huge, MULTIPLIER)).toBeLessThanOrEqual(
       particleCountFor(size, MULTIPLIER),
     )
+  })
+})
+
+// A comet is a streak drawn as a head dot and a tail that widens into it.
+describe("cometShapes", () => {
+  const streak = (y: number) => [{ x: 0, y }, { x: 10, y }] as [ScreenPoint, ScreenPoint]
+
+  it("gives each streak a head where the particle is and a triangle from its tail to the head's edges", () => {
+    const { tails, heads } = cometShapes([streak(5)], 4, 100)
+
+    expect(heads).toEqual([{ x: 10, y: 5 }])
+    expect(tails).toEqual([{ x: 0, y: 5 }, { x: 10, y: 7 }, { x: 10, y: 3 }])
+  })
+
+  it("keeps the base square to the way the comet travels", () => {
+    const { tails } = cometShapes([[{ x: 0, y: 0 }, { x: 0, y: 10 }]], 4, 100)
+
+    expect(tails).toEqual([{ x: 0, y: 0 }, { x: -2, y: 10 }, { x: 2, y: 10 }])
+  })
+
+  it("draws no more comets than it is allowed", () => {
+    const { tails, heads } = cometShapes([streak(1), streak(2), streak(3)], 4, 2)
+
+    expect(heads).toHaveLength(2)
+    expect(tails).toHaveLength(6)
+  })
+
+  it("is empty with nothing to draw", () => {
+    expect(cometShapes([], 4, 100)).toEqual({ tails: [], heads: [] })
   })
 })

@@ -11,7 +11,7 @@ import { meanSpeed } from "@mobile/lib/weather/velocity-frame";
 import { useHasCachedVelocity } from "@mobile/lib/weather/use-has-cached-velocity";
 import { useVelocityField } from "@mobile/lib/weather/use-velocity-field";
 
-import { MapVelocityOverlay, WIND_PARTICLE_MULTIPLIER, WIND_STROKE_WIDTH } from "../map-velocity-overlay";
+import { MapVelocityOverlay, WIND_PARTICLE_MULTIPLIER } from "../map-velocity-overlay";
 
 jest.mock("@mobile/lib/weather/use-velocity-field", () => ({
   useVelocityField: jest.fn(),
@@ -259,7 +259,6 @@ describe("MapVelocityOverlay: what is fetched and drawn", () => {
     // The colour is the shared scale's, for how strong the wind is.
     expect(mockProps.wind?.color).toBe(windSpeedColor(meanSpeed(field)));
     expect(mockProps.wind?.particleMultiplier).toBe(WIND_PARTICLE_MULTIPLIER);
-    expect(mockProps.wind?.strokeWidth).toBe(WIND_STROKE_WIDTH);
   });
 
   it("colours a stronger wind further along the scale, and a gale as the last colour", async () => {

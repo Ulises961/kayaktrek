@@ -189,6 +189,29 @@ export function advanceFrame(
   return segments
 }
 
+/**
+ * The shapes that make each streak a comet: a head where the particle is, and a triangle from the
+ * streak's tail to the two edges of the head, `headWidth` apart. `tails` holds three corners per
+ * comet (tip, edge, edge), `heads` one point. No more than `maxComets` are returned.
+ */
+export function cometShapes(
+  segments: Segment[],
+  headWidth: number,
+  maxComets: number,
+): { tails: ScreenPoint[]; heads: ScreenPoint[] } {
+  const tails: ScreenPoint[] = []
+  const heads: ScreenPoint[] = []
+  for (const [tip, head] of segments.slice(0, maxComets)) {
+    const length = Math.hypot(head.x - tip.x, head.y - tip.y)
+    // Half the head's width, square to the way the comet travels.
+    const acrossX = (-(head.y - tip.y) / length) * (headWidth / 2)
+    const acrossY = ((head.x - tip.x) / length) * (headWidth / 2)
+    tails.push(tip, { x: head.x + acrossX, y: head.y + acrossY }, { x: head.x - acrossX, y: head.y - acrossY })
+    heads.push(head)
+  }
+  return { tails, heads }
+}
+
 function projectPoint(view: MapViewState, size: { width: number; height: number }, particle: Particle): ScreenPoint {
   const [x, y] = projectLngLat(view, size, particle.longitude, particle.latitude)
   return { x, y }

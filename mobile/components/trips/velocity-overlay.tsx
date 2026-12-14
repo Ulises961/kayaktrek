@@ -1,4 +1,4 @@
-import { Canvas, Points, type SkPoint } from "@shopify/react-native-skia"
+import { Canvas, Points, Vertices, type SkPoint } from "@shopify/react-native-skia"
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react"
 import { StyleSheet } from "react-native"
 import { useSharedValue } from "react-native-reanimated"
@@ -9,13 +9,15 @@ import { VIEW_SETTLE_MS, viewChanged } from "../../lib/map/view-change"
 import {
   advanceFrame,
   AREA_PADDING_PX,
+  cometShapes,
   particleCountFor,
   particleCountForForecast,
   seedParticles,
 } from "../../lib/weather/velocity-frame"
 import type { VelocityField } from "../../lib/weather/velocity"
 
-// M35: the animated wind field, drawn as short trails over the map. Particles live in
+// M35: the animated wind field, drawn as comets over the map: a round head with a tail that
+// narrows and fades behind it. Particles live in
 // longitude/latitude and are projected locally every frame from the map's own view state
 // (lib/map/project-lng-lat.ts). Swell is not drawn here: it has its own renderer
 // (swell-overlay.tsx), and the dashed ring that marks the forecast area is forecast-ring.tsx.
@@ -46,15 +48,25 @@ const MAX_FRAME_SECONDS = 0.05
 
 export const WIND_FADE_IN_MS = 300
 export const WIND_TRAIL_OPACITY = 0.85
+export const WIND_HEAD_WIDTH = 4.5
+// Longer than a plain streak, so the tail still reads behind the head in a light wind.
+const WIND_TAIL_SECONDS = 0.7
+const WIND_MIN_TAIL_PX = 10
+
+// Skia reads one colour for every vertex without checking how many there are, so the list is
+// fixed and longer than any frame needs, and the frame is cut to match it. White with the
+// tip clear: `modulate` turns that into the paint's wind colour, fading away along the tail.
+const MAX_COMETS = 1024
+const TAIL_COLORS = Array.from({ length: MAX_COMETS }, () => ["rgba(255,255,255,0)", "white", "white"]).flat()
 
 export function VelocityOverlay({
   field,
   viewRef,
   size,
   color,
-  // Web's planner values: wind 0.0016 with 2.5 px lines.
+  // Web's planner density for wind.
   particleMultiplier = 0.0016,
-  strokeWidth = 2.5,
+  headWidth = WIND_HEAD_WIDTH,
   disc,
 }: {
   field: VelocityField
@@ -63,11 +75,12 @@ export function VelocityOverlay({
   size: { width: number; height: number }
   color: string
   particleMultiplier?: number
-  strokeWidth?: number
+  headWidth?: number
   /** The forecast area, [latitude, longitude] and a radius: density follows how much of the screen it covers. */
   disc?: { center: [number, number]; radiusKm: number }
 }) {
-  const lines = useSharedValue<SkPoint[]>([])
+  const tails = useSharedValue<SkPoint[]>([])
+  const heads = useSharedValue<SkPoint[]>([])
   // Held at 0 while the trails are away, then ramped up to WIND_TRAIL_OPACITY.
   const opacity = useSharedValue(0)
   const sizeRef = useRef(size)
@@ -95,7 +108,8 @@ export function VelocityOverlay({
     function takeTrailsAway(now: number) {
       particles = null
       changedAt = now
-      lines.set([])
+      tails.set([])
+      heads.set([])
       opacity.set(0)
     }
 
@@ -134,9 +148,12 @@ export function VelocityOverlay({
           if (dt > 0) {
             const segments = advanceFrame(particles, field, view, sizeRef.current, dt, {
               pixelsPerSecondPerMetreSecond: PIXELS_PER_SECOND_PER_METRE_SECOND,
+              trailSeconds: WIND_TAIL_SECONDS,
+              minTrailPixels: WIND_MIN_TAIL_PX,
             })
-            // Skia's "lines" mode draws a line between each consecutive pair of points.
-            lines.set(segments.flat())
+            const comets = cometShapes(segments, headWidth, MAX_COMETS)
+            tails.set(comets.tails)
+            heads.set(comets.heads)
           }
           if (!fadeDone) {
             const progress = Math.min(1, (now - fadeStartedAt) / WIND_FADE_IN_MS)
@@ -150,18 +167,19 @@ export function VelocityOverlay({
     frame = requestAnimationFrame(tick)
 
     return () => cancelAnimationFrame(frame)
-  }, [field, hasSize, viewRef, lines, opacity, disc, particleMultiplier])
+  }, [field, hasSize, viewRef, tails, heads, opacity, disc, particleMultiplier, headWidth])
 
   if (!hasSize) return null
 
   return (
     <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Vertices vertices={tails} colors={TAIL_COLORS} blendMode="modulate" color={color} opacity={opacity} />
       <Points
-        points={lines}
-        mode="lines"
+        points={heads}
+        mode="points"
         color={color}
         style="stroke"
-        strokeWidth={strokeWidth}
+        strokeWidth={headWidth}
         strokeCap="round"
         opacity={opacity}
       />

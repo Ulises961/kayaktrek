@@ -22,7 +22,7 @@ import {
 import type { VelocityField } from "../velocity"
 
 const size = { width: 400, height: 800 }
-const view: MapViewState = { center: [-4.5, 54.1], zoom: 10, bearing: 0, pitch: 0 }
+const view: MapViewState = { center: [-4.5, 54.1], zoom: 9.5, bearing: 0, pitch: 0 }
 
 // The geometry and timing tests below are about the regular pattern, so they run with chaos
 // switched off. The randomness has its own tests at the end, which pass SWELL_CHAOS.
@@ -40,7 +40,7 @@ const swellDashes = (
 ) => swellDashesWithChaos(nodes, mapView, mapSize, nowSeconds, STEADY)
 
 // 5 x 5 data points over 0.1 degrees of latitude and 0.17 of longitude: about 2.8 km apart in
-// both directions, which is about 62 px at zoom 10 — between the minimum and maximum spacing a
+// both directions, which is about 44 px at zoom 9.5 — between the minimum and maximum spacing a
 // node should have, so at this zoom the nodes are the data points themselves.
 function field(overrides: Partial<VelocityField> = {}): VelocityField {
   return {
