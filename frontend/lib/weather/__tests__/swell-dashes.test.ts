@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest"
 import { projectLngLat, visibleBounds, type MapViewState } from "../../map/project-lng-lat"
 import {
   SWELL_CHAOS,
@@ -19,10 +20,10 @@ import {
   swellLattice as swellLatticeWithChaos,
   type SwellNode,
 } from "../swell-dashes"
-import type { VelocityField } from "../velocity"
+import type { VelocityField } from "../velocity-field"
 
 const size = { width: 400, height: 800 }
-const view: MapViewState = { center: [-4.5, 54.1], zoom: 10, bearing: 0, pitch: 0 }
+const view: MapViewState = { center: [-4.5, 54.1], zoom: 9.5, bearing: 0, pitch: 0 }
 
 // The geometry and timing tests below are about the regular pattern, so they run with chaos
 // switched off. The randomness has its own tests at the end, which pass SWELL_CHAOS.
@@ -40,7 +41,7 @@ const swellDashes = (
 ) => swellDashesWithChaos(nodes, mapView, mapSize, nowSeconds, STEADY)
 
 // 5 x 5 data points over 0.1 degrees of latitude and 0.17 of longitude: about 2.8 km apart in
-// both directions, which is about 62 px at zoom 10 — between the minimum and maximum spacing a
+// both directions, which is about 44 px at zoom 9.5 — between the minimum and maximum spacing a
 // node should have, so at this zoom the nodes are the data points themselves.
 function field(overrides: Partial<VelocityField> = {}): VelocityField {
   return {
@@ -83,7 +84,11 @@ describe("swellLattice", () => {
 
     // The grid is ~250 px apart at zoom 12; nodes are subdivided until they are within range.
     const nearest = (node: SwellNode) =>
-      Math.min(...nodes.filter((other) => other !== node).map((other) => pixelDistance(node, other, zoomedIn)))
+      Math.min(
+        ...nodes
+          .filter((other) => other !== node)
+          .map((other) => pixelDistance(node, other, zoomedIn)),
+      )
     for (const node of nodes) {
       expect(nearest(node)).toBeLessThanOrEqual(SWELL_MAX_SPACING_PIXELS + 1e-6)
       expect(nearest(node)).toBeGreaterThanOrEqual(SWELL_MIN_SPACING_PIXELS - 1e-6)
@@ -98,7 +103,11 @@ describe("swellLattice", () => {
     expect(nodes.length).toBeLessThan(25)
     expect(nodes.length).toBeGreaterThan(0)
     const nearest = (node: SwellNode) =>
-      Math.min(...nodes.filter((other) => other !== node).map((other) => pixelDistance(node, other, zoomedOut)))
+      Math.min(
+        ...nodes
+          .filter((other) => other !== node)
+          .map((other) => pixelDistance(node, other, zoomedOut)),
+      )
     for (const node of nodes) {
       expect(nearest(node)).toBeGreaterThanOrEqual(SWELL_MIN_SPACING_PIXELS - 1e-6)
     }
@@ -174,7 +183,9 @@ describe("swellLattice", () => {
   it("offsets the phase from node to node along the flow, so the dashes ripple across the field", () => {
     const nodes = swellLattice(field(), view, size)
 
-    const westmost = nodes.filter((node) => node.latitude === nodes[0].latitude).sort((a, b) => a.longitude - b.longitude)
+    const westmost = nodes
+      .filter((node) => node.latitude === nodes[0].latitude)
+      .sort((a, b) => a.longitude - b.longitude)
     const phases = westmost.map((node) => node.phase)
     // Each step east moves the phase on by the same amount: one step's worth of the cycle, so a
     // dash at one node is one position ahead of the dash at the node behind it.
@@ -190,7 +201,9 @@ describe("swellLattice", () => {
   it("gives nodes the same phase across the flow, since a wave front is a line across it", () => {
     const nodes = swellLattice(field(), view, size)
 
-    const sameLongitude = nodes.filter((node) => Math.abs(node.longitude - nodes[0].longitude) < 1e-9)
+    const sameLongitude = nodes.filter(
+      (node) => Math.abs(node.longitude - nodes[0].longitude) < 1e-9,
+    )
     const phases = sameLongitude.map((node) => node.phase)
     expect(sameLongitude.length).toBe(5)
     for (const phase of phases) expect(phase).toBeCloseTo(phases[0], 6)
@@ -246,7 +259,8 @@ describe("swellDashes", () => {
 
     for (const direction of directions) {
       const [dash] = swellDashes([{ ...node, direction }], view, size, middleOfStep(0))
-      const along = (dash.to.x - dash.from.x) * direction.x + (dash.to.y - dash.from.y) * direction.y
+      const along =
+        (dash.to.x - dash.from.x) * direction.x + (dash.to.y - dash.from.y) * direction.y
 
       expect(along).toBeCloseTo(0, 6)
     }
@@ -360,7 +374,8 @@ describe("chaos: the lattice", () => {
   it("takes the nodes off the grid, so it no longer reads as rows and columns", () => {
     const moved = chaotic.filter(
       (node, index) =>
-        Math.abs(node.latitude - steady[index].latitude) > 1e-9 || Math.abs(node.longitude - steady[index].longitude) > 1e-9,
+        Math.abs(node.latitude - steady[index].latitude) > 1e-9 ||
+        Math.abs(node.longitude - steady[index].longitude) > 1e-9,
     )
 
     expect(moved.length).toBeGreaterThan(steady.length * 0.8)
@@ -370,8 +385,12 @@ describe("chaos: the lattice", () => {
     chaotic.forEach((node, index) => {
       const latitudeShift = Math.abs(node.latitude - steady[index].latitude)
       const longitudeShift = Math.abs(node.longitude - steady[index].longitude)
-      expect(latitudeShift).toBeLessThanOrEqual(SWELL_POSITION_JITTER * SWELL_CHAOS * gridStepLatitude + 1e-9)
-      expect(longitudeShift).toBeLessThanOrEqual(SWELL_POSITION_JITTER * SWELL_CHAOS * gridStepLongitude + 1e-9)
+      expect(latitudeShift).toBeLessThanOrEqual(
+        SWELL_POSITION_JITTER * SWELL_CHAOS * gridStepLatitude + 1e-9,
+      )
+      expect(longitudeShift).toBeLessThanOrEqual(
+        SWELL_POSITION_JITTER * SWELL_CHAOS * gridStepLongitude + 1e-9,
+      )
     })
   })
 
@@ -404,9 +423,13 @@ describe("chaos: the lattice", () => {
 
   it("puts each node's phase out by up to the phase jitter, on top of the ripple along the flow", () => {
     chaotic.forEach((node, index) => {
-      expect(cyclicDistance(node.phase, steady[index].phase)).toBeLessThanOrEqual(SWELL_PHASE_JITTER * SWELL_CHAOS + 1e-9)
+      expect(cyclicDistance(node.phase, steady[index].phase)).toBeLessThanOrEqual(
+        SWELL_PHASE_JITTER * SWELL_CHAOS + 1e-9,
+      )
     })
-    expect(chaotic.some((node, index) => cyclicDistance(node.phase, steady[index].phase) > 1e-9)).toBe(true)
+    expect(
+      chaotic.some((node, index) => cyclicDistance(node.phase, steady[index].phase) > 1e-9),
+    ).toBe(true)
   })
 
   it("gives nodes slightly different rates, within the variation", () => {
@@ -425,7 +448,12 @@ describe("chaos: the lattice", () => {
   })
 
   it("keeps a node's jitter when the map is panned, so the dashes do not swim", () => {
-    const panned = swellLatticeWithChaos(field(), { ...view, center: [-4.49, 54.1] }, size, SWELL_CHAOS)
+    const panned = swellLatticeWithChaos(
+      field(),
+      { ...view, center: [-4.49, 54.1] },
+      size,
+      SWELL_CHAOS,
+    )
 
     const bySeed = new Map(chaotic.map((node) => [node.seed, node]))
     const shared = panned.filter((node) => bySeed.has(node.seed))
@@ -452,12 +480,10 @@ describe("chaos: the dashes", () => {
   const cycleSeconds = SWELL_STEPS * SWELL_STEP_SECONDS
   const cycles = Array.from({ length: 200 }, (_, index) => index)
   // The middle of a step in a given cycle, where the dash is at full strength.
-  const midStep = (cycle: number, step: number) => cycle * cycleSeconds + (step + 0.5) * SWELL_STEP_SECONDS
-  const dashAt = (
-    seconds: number,
-    which: SwellNode = node,
-    chaos = SWELL_CHAOS,
-  ) => swellDashesWithChaos([which], view, size, seconds, chaos)[0]
+  const midStep = (cycle: number, step: number) =>
+    cycle * cycleSeconds + (step + 0.5) * SWELL_STEP_SECONDS
+  const dashAt = (seconds: number, which: SwellNode = node, chaos = SWELL_CHAOS) =>
+    swellDashesWithChaos([which], view, size, seconds, chaos)[0]
   const centreOf = (dash: { from: { x: number; y: number }; to: { x: number; y: number } }) => ({
     x: (dash.from.x + dash.to.x) / 2,
     y: (dash.from.y + dash.to.y) / 2,
@@ -495,12 +521,18 @@ describe("chaos: the dashes", () => {
       const first = dashAt(midStep(cycle, 0))
       const second = dashAt(midStep(cycle, 1))
       if (!first || !second) continue
-      steps.push(Math.hypot(centreOf(second).x - centreOf(first).x, centreOf(second).y - centreOf(first).y))
+      steps.push(
+        Math.hypot(centreOf(second).x - centreOf(first).x, centreOf(second).y - centreOf(first).y),
+      )
     }
 
     for (const step of steps) {
-      expect(step).toBeGreaterThanOrEqual(SWELL_STEP_PIXELS * (1 - SWELL_STEP_VARIATION * SWELL_CHAOS) - 1e-6)
-      expect(step).toBeLessThanOrEqual(SWELL_STEP_PIXELS * (1 + SWELL_STEP_VARIATION * SWELL_CHAOS) + 1e-6)
+      expect(step).toBeGreaterThanOrEqual(
+        SWELL_STEP_PIXELS * (1 - SWELL_STEP_VARIATION * SWELL_CHAOS) - 1e-6,
+      )
+      expect(step).toBeLessThanOrEqual(
+        SWELL_STEP_PIXELS * (1 + SWELL_STEP_VARIATION * SWELL_CHAOS) + 1e-6,
+      )
     }
     expect(Math.max(...steps) - Math.min(...steps)).toBeGreaterThan(SWELL_STEP_PIXELS * 0.1)
   })
@@ -508,9 +540,13 @@ describe("chaos: the dashes", () => {
   it("keeps the same step within one cycle, so a cycle is a regular march", () => {
     // A cycle that is showing at all: some are skipped.
     const cycle = cycles.find((candidate) => dashAt(midStep(candidate, 0)) !== undefined) ?? 0
-    const centres = Array.from({ length: SWELL_STEPS }, (_, step) => dashAt(midStep(cycle, step))).map(centreOf)
+    const centres = Array.from({ length: SWELL_STEPS }, (_, step) =>
+      dashAt(midStep(cycle, step)),
+    ).map(centreOf)
 
-    const gaps = centres.slice(1).map((centre, index) => Math.hypot(centre.x - centres[index].x, centre.y - centres[index].y))
+    const gaps = centres
+      .slice(1)
+      .map((centre, index) => Math.hypot(centre.x - centres[index].x, centre.y - centres[index].y))
     for (const gap of gaps) expect(gap).toBeCloseTo(gaps[0], 6)
   })
 
@@ -521,8 +557,12 @@ describe("chaos: the dashes", () => {
       .map(lengthOf)
 
     for (const length of lengths) {
-      expect(length).toBeGreaterThanOrEqual(SWELL_DASH_PIXELS * (1 - SWELL_LENGTH_VARIATION * SWELL_CHAOS) - 1e-6)
-      expect(length).toBeLessThanOrEqual(SWELL_DASH_PIXELS * (1 + SWELL_LENGTH_VARIATION * SWELL_CHAOS) + 1e-6)
+      expect(length).toBeGreaterThanOrEqual(
+        SWELL_DASH_PIXELS * (1 - SWELL_LENGTH_VARIATION * SWELL_CHAOS) - 1e-6,
+      )
+      expect(length).toBeLessThanOrEqual(
+        SWELL_DASH_PIXELS * (1 + SWELL_LENGTH_VARIATION * SWELL_CHAOS) + 1e-6,
+      )
     }
     expect(new Set(lengths.map((length) => length.toFixed(3))).size).toBeGreaterThan(1)
   })
@@ -536,16 +576,20 @@ describe("chaos: the dashes", () => {
 
     expect(dashes.length).toBeGreaterThan(0)
     for (const dash of dashes) {
-      const along = (dash.to.x - dash.from.x) * node.direction.x + (dash.to.y - dash.from.y) * node.direction.y
+      const along =
+        (dash.to.x - dash.from.x) * node.direction.x + (dash.to.y - dash.from.y) * node.direction.y
       expect(along).toBeCloseTo(0, 9)
     }
-    const angles = new Set(dashes.map((dash) => Math.atan2(dash.to.y - dash.from.y, dash.to.x - dash.from.x).toFixed(6)))
+    const angles = new Set(
+      dashes.map((dash) => Math.atan2(dash.to.y - dash.from.y, dash.to.x - dash.from.x).toFixed(6)),
+    )
     expect(angles.size).toBeLessThanOrEqual(2) // the two ends of one line: up or down the screen
   })
 
   it("skips some cycles altogether, about as often as the probability says", () => {
     const many = Array.from({ length: 1000 }, (_, index) => index)
-    const skipped = many.filter((cycle) => dashAt(midStep(cycle, 0)) === undefined).length / many.length
+    const skipped =
+      many.filter((cycle) => dashAt(midStep(cycle, 0)) === undefined).length / many.length
 
     expect(skipped).toBeGreaterThan((SWELL_SKIP_PROBABILITY * SWELL_CHAOS) / 2)
     expect(skipped).toBeLessThan(SWELL_SKIP_PROBABILITY * SWELL_CHAOS * 2)
@@ -553,7 +597,10 @@ describe("chaos: the dashes", () => {
 
   it("skips the whole cycle or none of it, not a dash here and there", () => {
     for (const cycle of cycles) {
-      const showing = Array.from({ length: SWELL_STEPS }, (_, step) => dashAt(midStep(cycle, step)) !== undefined)
+      const showing = Array.from(
+        { length: SWELL_STEPS },
+        (_, step) => dashAt(midStep(cycle, step)) !== undefined,
+      )
       expect(new Set(showing).size).toBe(1)
     }
   })
@@ -576,7 +623,10 @@ describe("chaos: the dashes", () => {
     const later = midStep(10, 0)
 
     expect(dashAt(later, fast, STEADY)?.alpha).toBeDefined()
-    expect(dashAt(later, fast, STEADY)?.alpha).not.toBeCloseTo(dashAt(later, node, STEADY)?.alpha ?? NaN, 6)
+    expect(dashAt(later, fast, STEADY)?.alpha).not.toBeCloseTo(
+      dashAt(later, node, STEADY)?.alpha ?? NaN,
+      6,
+    )
   })
 
   it("does nothing different with no chaos: every cycle is the same regular march", () => {

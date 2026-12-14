@@ -19,13 +19,17 @@ jest.mock("react-native-safe-area-context", () => {
 // not the native header title.
 // useIsFocused reads the navigator the same way, and throws without one. A screen
 // under test is the one in front, so it is focused — OfflineNotice keys on it to
-// report only the focused screen's cached data to the banner.
+// report only the focused screen's cached data to the banner. For the same reason
+// useFocusEffect runs once, as the screen comes into focus on mount.
 jest.mock("expo-router", () => {
   const actual = jest.requireActual("expo-router");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { useEffect } = require("react");
   return {
     ...actual,
     Stack: Object.assign(actual.Stack, { Screen: () => null }),
     useIsFocused: () => true,
+    useFocusEffect: (effect: () => void | (() => void)) => useEffect(effect, [effect]),
   };
 });
 

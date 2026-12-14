@@ -98,18 +98,29 @@ describe("LogsScreen", () => {
     })
   })
 
-  it("falls back to cached logs when offline, disabling + New", async () => {
+  it("offers New log in the header while online", async () => {
+    mockGetLogs.mockResolvedValue({ items: [], total: 0, page: 1, pages: 1 })
+
+    const { findByTestId } = await render(<LogsScreen />, { wrapper: WithCachedSurfaces })
+
+    expect(await findByTestId("log-new")).not.toBeDisabled()
+  })
+
+  it("falls back to cached logs when offline, disabling New log", async () => {
     mockGetLogs.mockRejectedValue(new Error("Could not reach the server."))
     mockGetEndorsedLogs.mockRejectedValue(new Error("Could not reach the server."))
     mockLoadLogsCache.mockImplementation((kind: string) =>
       Promise.resolve(kind === "mine" ? [{ id: "log-1", date: "2026-06-01", hours: 3 }] : []),
     )
 
-    const { findByText, getByText } = await render(<LogsScreen />, { wrapper: WithCachedSurfaces })
+    const { findByText, getByText, getByTestId } = await render(<LogsScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
 
     expect(await findByText("1 Jun 2026")).toBeTruthy()
     expect(getByText(/Can't reach the server\./)).toBeTruthy()
     expect(getByText(/Last synced 2 days ago/)).toBeTruthy()
+    expect(getByTestId("log-new")).toBeDisabled()
   })
 
   it("shows an incoming endorsement request and removes it locally once accepted", async () => {
@@ -166,5 +177,21 @@ describe("LogsScreen", () => {
     await waitFor(() => {
       expect(queryByText(/asked you to endorse/)).toBeNull()
     })
+  })
+
+  it("switches between the paddler's own logs and the ones they endorsed", async () => {
+    mockGetLogs.mockResolvedValue({ items: [{ id: "log-1", date: "2026-06-01" }], total: 1, page: 1, pages: 1 })
+    mockGetEndorsedLogs.mockResolvedValue({ items: [{ id: "log-2", date: "2026-05-02" }], total: 1, page: 1, pages: 1 })
+    const { findByText, getByText, queryByText } = await render(<LogsScreen />, { wrapper: WithCachedSurfaces })
+    await findByText("1 Jun 2026")
+    expect(queryByText("2 May 2026")).toBeNull()
+
+    await fireEvent.press(getByText("Endorsed"))
+    expect(await findByText("2 May 2026")).toBeTruthy()
+    expect(queryByText("1 Jun 2026")).toBeNull()
+
+    await fireEvent.press(getByText("My logs"))
+    expect(await findByText("1 Jun 2026")).toBeTruthy()
+    expect(queryByText("2 May 2026")).toBeNull()
   })
 })

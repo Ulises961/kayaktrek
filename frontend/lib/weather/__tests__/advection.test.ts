@@ -1,4 +1,5 @@
-import type { VelocityField } from "../velocity"
+import { describe, expect, it } from "vitest"
+import type { VelocityField } from "../velocity-field"
 import { createParticles, sampleField, stepParticles } from "../advection"
 
 // A 2x2 grid, 1 degree on a side: NW (north, west) to SE (south, east).
@@ -84,9 +85,21 @@ describe("sampleField", () => {
   })
 
   it("handles a degenerate single-row or single-column grid without dividing by zero", () => {
-    const oneRow: VelocityField = { north: 1, south: 1, west: 0, east: 1, nx: 2, ny: 1, u: [4, 6], v: [0, 0] }
+    const oneRow: VelocityField = {
+      north: 1,
+      south: 1,
+      west: 0,
+      east: 1,
+      nx: 2,
+      ny: 1,
+      u: [4, 6],
+      v: [0, 0],
+    }
 
     expect(sampleField(oneRow, 1, 0.5)?.[0]).toBeCloseTo(5)
+
+    const oneColumn: VelocityField = { ...oneRow, north: 1, south: 0, west: 1, nx: 1, ny: 2 }
+    expect(sampleField(oneColumn, 0.5, 1)?.[0]).toBeCloseTo(5)
   })
 })
 
@@ -170,7 +183,16 @@ describe("stepParticles", () => {
   })
 
   it("shrinks eastward displacement at higher latitudes (cos(latitude))", () => {
-    const field: VelocityField = { north: 80, south: 0, west: -10, east: 10, nx: 2, ny: 2, u: [10, 10, 10, 10], v: [0, 0, 0, 0] }
+    const field: VelocityField = {
+      north: 80,
+      south: 0,
+      west: -10,
+      east: 10,
+      nx: 2,
+      ny: 2,
+      u: [10, 10, 10, 10],
+      v: [0, 0, 0, 0],
+    }
     const nearEquator = [{ latitude: 1, longitude: 0, age: 0 }]
     const nearPole = [{ latitude: 79, longitude: 0, age: 0 }]
 
@@ -296,4 +318,3 @@ describe("confining particles to an area", () => {
     expect(particles[0].longitude).toBeGreaterThan(0.5)
   })
 })
-

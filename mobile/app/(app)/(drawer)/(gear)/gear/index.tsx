@@ -1,22 +1,21 @@
-import { Stack as RouterStack } from "expo-router"
+import { Stack as RouterStack, useFocusEffect } from "expo-router"
 import { DrawerToggleButton } from "expo-router/drawer"
-import { CheckIcon, PlusIcon, PocketKnifeIcon, Trash2Icon } from "lucide-react-native"
+import { CheckIcon, PocketKnifeIcon, Trash2Icon } from "lucide-react-native"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { ActivityIndicator, Alert, RefreshControl, ScrollView } from "react-native"
 
 import type { GearType } from "@shared/dtos/gear-type"
-import type { Item } from "@shared/dtos/item"
-import type { ItemCategory } from "@shared/dtos/item-category"
+import { ITEM_STATUS, type Item } from "@shared/dtos/item"
 import { nameSaysGearType } from "@shared/inventory/format"
-import { lightTokens, palette } from "@shared/tokens"
+import { lightTokens } from "@shared/tokens"
 
 import { GearTypePicker } from "@mobile/components/inventory/gear-type-picker"
 import { Button } from "@mobile/components/ui/button"
-import { Card, CardContent } from "@mobile/components/ui/card"
 import { Chip } from "@mobile/components/ui/chip"
 import { EmptyPanel } from "@mobile/components/ui/empty-panel"
-import { Input } from "@mobile/components/ui/input"
+import { CreateAction } from "@mobile/components/ui/create-action"
 import { Row, Screen, Stack } from "@mobile/components/ui/layout"
+import { ListGroup, ListGroupRow } from "@mobile/components/ui/list-group"
 import { SectionLabel } from "@mobile/components/ui/section-label"
 import { OfflineNotice } from "@mobile/components/ui/offline-notice"
 import { Text } from "@mobile/components/ui/text"
@@ -24,21 +23,14 @@ import { CACHE_KEY } from "@mobile/lib/db/cache-freshness"
 import { type GearCardData, loadGearCache, saveGearCache } from "@mobile/lib/db/gear-cache"
 import { useLiveCache } from "@mobile/lib/db/use-live-cache"
 import {
-  createItem,
   deleteItem,
   getGearTypes,
-  getItemCategories,
   getMyItems,
+  markItemOwned,
   setDefaultPack,
   setItemGearType,
 } from "@mobile/lib/inventory/actions"
 import { recheckConnectivity, useIsOffline } from "@mobile/lib/network/use-is-offline"
-
-// headerLeft: see (drawer)/(trips)/index.tsx's comment — this is the "Gear" drawer
-// item's root screen, so it supplies its own menu button.
-const header = (
-  <RouterStack.Screen options={{ title: "Gear", headerLeft: () => <DrawerToggleButton /> }} />
-)
 
 const UNCATEGORISED = "Uncategorised"
 const UNCATEGORISED_SLUG = "uncategorised"
@@ -60,6 +52,12 @@ function toItem(gear: GearCardData): Item {
   } as Item
 }
 
+// The type is read beside the name, unless the name already says it: "Spare paddle" is a Paddle.
+function typeControlText(item: Item): string {
+  if (!item.gearType) return "Set type"
+  return nameSaysGearType(item.name, item.gearType.name) ? "Change type" : item.gearType.name
+}
+
 // A cached item keeps its type's slug, not its id, so the picker finds the chosen type by slug.
 function chosenTypeId(item: Item, gearTypes: GearType[]): string | null {
   if (!item.gearType) return null
@@ -75,7 +73,6 @@ function chosenTypeId(item: Item, gearTypes: GearType[]): string | null {
 // item. Items are personal and never tied to an inventory — a trip requirement points
 // at one, it does not own it.
 export default function GearScreen() {
-  const [categories, setCategories] = useState<ItemCategory[]>([])
   const [gearTypes, setGearTypes] = useState<GearType[]>([])
   const [refreshing, setRefreshing] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -102,15 +99,15 @@ export default function GearScreen() {
   const isOffline = isShowingCache || isDeviceOffline
   const setError = gearCache.setError
 
+  // headerLeft: see (drawer)/(trips)/index.tsx's comment — this is the "Gear" drawer
+  // item's root screen, so it supplies its own menu button.
+  const header = (
+    <RouterStack.Screen options={{ title: "Gear", headerLeft: () => <DrawerToggleButton /> }} />
+  )
+
   // Multi-select, mirroring Explore's season chips: "paddling and camping" is a real
   // question to ask of a kit list, and a single-select row cannot answer it.
   const [activeSlugs, setActiveSlugs] = useState<string[]>([])
-
-  const [addOpen, setAddOpen] = useState(false)
-  const [name, setName] = useState("")
-  const [categoryId, setCategoryId] = useState<string | null>(null)
-  const [newGearType, setNewGearType] = useState<GearType | null>(null)
-  const [adding, setAdding] = useState(false)
 
   const reload = gearCache.reload
   const load = useCallback(async () => {
@@ -121,19 +118,19 @@ export default function GearScreen() {
     }
   }, [reload])
 
+  // On focus rather than on mount: coming back from Add gear has to show the new item.
+  useFocusEffect(
+    useCallback(() => {
+      void load()
+    }, [load]),
+  )
+
   useEffect(() => {
-    // No set-state-in-effect disable needed here any more: the setState calls
-    // moved inside useLiveCache when this screen took the cache fallback.
-    void load()
-    // Categories only label and group; a failure here must not fail the closet.
-    void getItemCategories()
-      .then(setCategories)
-      .catch(() => {})
     // Types are only offered for changing gear, which needs a connection anyway.
     void getGearTypes()
       .then(setGearTypes)
       .catch(() => {})
-  }, [load])
+  }, [])
 
   // Built from the gear on hand rather than the full category list: a chip that
   // filters down to an empty closet is a dead control. Uncategorised earns a chip only
@@ -182,29 +179,6 @@ export default function GearScreen() {
     )
   }
 
-  async function submitNewItem() {
-    if (!name.trim() || isOffline) return
-    setAdding(true)
-    setError(null)
-    try {
-      // A type carries its own category, which the server files the item under.
-      await createItem({
-        name: name.trim(),
-        categoryId: newGearType ? null : categoryId,
-        gearTypeId: newGearType?.id ?? null,
-      })
-      setName("")
-      setCategoryId(null)
-      setNewGearType(null)
-      setAddOpen(false)
-      await load()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add gear.")
-    } finally {
-      setAdding(false)
-    }
-  }
-
   async function toggleDefault(item: Item) {
     // Every mutation on this screen is guarded the same way: the cached closet
     // is a faithful read of the last sync, but acting on it would fail against
@@ -214,6 +188,20 @@ export default function GearScreen() {
     setBusyId(item.id)
     try {
       await setDefaultPack(item.id, !item.defaultPack)
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update gear.")
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function markOwned(item: Item) {
+    if (!item.id || isOffline) return
+    setBusyId(item.id)
+    setError(null)
+    try {
+      await markItemOwned(item.id)
       await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update gear.")
@@ -266,6 +254,13 @@ export default function GearScreen() {
   return (
     <Screen edges={["bottom"]}>
       {header}
+      {/* Its own screen (M45), and it needs the server. */}
+      <CreateAction
+        label="Add gear"
+        href="/gear/new"
+        disabled={isOffline}
+        testID="gear-add-open"
+      />
 
       <ScrollView
         contentContainerClassName="gap-4 p-4"
@@ -330,63 +325,6 @@ export default function GearScreen() {
           </ScrollView>
         )}
 
-        {addOpen ? (
-          <Card>
-            <CardContent className="gap-3">
-              <SectionLabel>Add gear</SectionLabel>
-              <Input
-                value={name}
-                onChangeText={setName}
-                placeholder="What is it?"
-                testID="gear-name"
-              />
-              <GearTypePicker
-                gearTypes={gearTypes}
-                value={newGearType?.id ?? null}
-                onChange={setNewGearType}
-                label="Gear type"
-              />
-              {categories.length > 0 && !newGearType && (
-                <Row className="flex-wrap gap-2">
-                  {categories.map((category) => (
-                    <Chip
-                      key={category.id}
-                      active={categoryId === category.id}
-                      onPress={() => setCategoryId(category.id ?? null)}
-                      testID={`gear-category-${category.slug}`}
-                    >
-                      {category.name}
-                    </Chip>
-                  ))}
-                </Row>
-              )}
-              <Row className="gap-2">
-                <Button
-                  disabled={adding || isOffline}
-                  onPress={() => void submitNewItem()}
-                  testID="gear-add-submit"
-                >
-                  {adding ? "Adding…" : "Add to closet"}
-                </Button>
-                <Button variant="outline" onPress={() => setAddOpen(false)}>
-                  Cancel
-                </Button>
-              </Row>
-            </CardContent>
-          </Card>
-        ) : (
-          <Button
-            variant="cta"
-            className="self-start"
-            disabled={isOffline}
-            onPress={() => setAddOpen(true)}
-            testID="gear-add-open"
-            icon={<PlusIcon size={16} color={palette.sand} />}
-          >
-            Add gear
-          </Button>
-        )}
-
         {items !== null && items.length === 0 ? (
           <EmptyPanel
             icon={PocketKnifeIcon}
@@ -407,30 +345,29 @@ export default function GearScreen() {
               {/* testID because a category name now appears twice on screen — once as a
                   filter chip, once as this heading — so a by-text query is ambiguous. */}
               <SectionLabel testID={`section-${category}`}>{category}</SectionLabel>
-              {categoryItems.map((item) => (
-                <Card key={item.id}>
-                  <CardContent className="gap-2">
+              {/* One card per category, a hairline between items (M45): web's ListRow. */}
+              <ListGroup>
+                {categoryItems.map((item) => (
+                  <ListGroupRow key={item.id}>
                     <Row className="justify-between gap-2">
                       <Stack className="flex-1 gap-0.5">
                         <Text className="text-sm font-medium" numberOfLines={1}>
                           {item.name}
                         </Text>
-                        {/* What it is (M44), which decides the requirement it can cover. Left
-                            out where the name already says it: "Spare paddle" is a Paddle. */}
-                        {!(item.gearType && nameSaysGearType(item.name, item.gearType.name)) && (
-                          <GearTypePicker
-                            inline
-                            gearTypes={gearTypes}
-                            value={chosenTypeId(item, gearTypes)}
-                            onChange={(gearType) => void changeGearType(item, gearType)}
-                            disabled={isOffline || busyId === item.id}
-                            label={
-                              item.gearType
-                                ? `Change the type of ${item.name}`
-                                : `Set the type of ${item.name}`
-                            }
-                          />
-                        )}
+                        {/* What it is (M44), which decides the requirement it can cover. */}
+                        <GearTypePicker
+                          inline
+                          inlineText={typeControlText(item)}
+                          gearTypes={gearTypes}
+                          value={chosenTypeId(item, gearTypes)}
+                          onChange={(gearType) => void changeGearType(item, gearType)}
+                          disabled={isOffline || busyId === item.id}
+                          label={
+                            item.gearType
+                              ? `Change the type of ${item.name}`
+                              : `Set the type of ${item.name}`
+                          }
+                        />
                       </Stack>
                       <Button
                         variant="ghost"
@@ -446,31 +383,41 @@ export default function GearScreen() {
                     {/* M10's cross-trip personalisation, and the only thing on this
                         screen that changes what a future trip looks like — so it is a
                         labelled control rather than a bare icon. */}
-                    <Chip
-                      active={!!item.defaultPack}
-                      disabled={isOffline || busyId === item.id}
-                      onPress={() => void toggleDefault(item)}
-                      testID={`default-pack-${item.id}`}
-                      className="self-start"
-                    >
-                      <Row className="items-center gap-1.5">
-                        {item.defaultPack && (
-                          <CheckIcon size={12} color={lightTokens.primaryForeground} />
-                        )}
-                        <Text
-                          className={
-                            item.defaultPack
-                              ? "text-sm text-primary-foreground"
-                              : "text-sm text-foreground"
-                          }
+                    <Row className="flex-wrap gap-2">
+                      <Chip
+                        active={!!item.defaultPack}
+                        disabled={isOffline || busyId === item.id}
+                        onPress={() => void toggleDefault(item)}
+                        testID={`default-pack-${item.id}`}
+                      >
+                        <Row className="items-center gap-1.5">
+                          {item.defaultPack && (
+                            <CheckIcon size={12} color={lightTokens.primaryForeground} />
+                          )}
+                          <Text
+                            className={
+                              item.defaultPack
+                                ? "text-sm text-primary-foreground"
+                                : "text-sm text-foreground"
+                            }
+                          >
+                            Pack by default
+                          </Text>
+                        </Row>
+                      </Chip>
+                      {item.status !== ITEM_STATUS.OWNED && (
+                        <Chip
+                          disabled={isOffline || busyId === item.id}
+                          onPress={() => void markOwned(item)}
+                          testID={`own-${item.id}`}
                         >
-                          Pack by default
-                        </Text>
-                      </Row>
-                    </Chip>
-                  </CardContent>
-                </Card>
-              ))}
+                          I have this
+                        </Chip>
+                      )}
+                    </Row>
+                  </ListGroupRow>
+                ))}
+              </ListGroup>
             </Stack>
           ))
         )}

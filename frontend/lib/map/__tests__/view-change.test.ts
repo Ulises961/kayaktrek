@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest"
 import type { MapViewState } from "../project-lng-lat"
 import {
   BEARING_EPSILON_DEGREES,
@@ -20,12 +21,18 @@ describe("viewChanged", () => {
 
   it("is true when the map is panned by more than the threshold, in either direction", () => {
     const step = CENTER_EPSILON_DEGREES * 2
-    expect(viewChanged(view, { ...view, center: [view.center[0] + step, view.center[1]] })).toBe(true)
-    expect(viewChanged(view, { ...view, center: [view.center[0], view.center[1] - step] })).toBe(true)
+    expect(viewChanged(view, { ...view, center: [view.center[0] + step, view.center[1]] })).toBe(
+      true,
+    )
+    expect(viewChanged(view, { ...view, center: [view.center[0], view.center[1] - step] })).toBe(
+      true,
+    )
   })
 
   it("is true when the map is rotated by more than the threshold", () => {
-    expect(viewChanged(view, { ...view, bearing: view.bearing + BEARING_EPSILON_DEGREES * 2 })).toBe(true)
+    expect(
+      viewChanged(view, { ...view, bearing: view.bearing + BEARING_EPSILON_DEGREES * 2 }),
+    ).toBe(true)
   })
 
   it("ignores differences below each threshold, which are the map reporting the same view", () => {
@@ -33,7 +40,10 @@ describe("viewChanged", () => {
       viewChanged(view, {
         ...view,
         zoom: view.zoom + ZOOM_EPSILON / 2,
-        center: [view.center[0] + CENTER_EPSILON_DEGREES / 2, view.center[1] - CENTER_EPSILON_DEGREES / 2],
+        center: [
+          view.center[0] + CENTER_EPSILON_DEGREES / 2,
+          view.center[1] - CENTER_EPSILON_DEGREES / 2,
+        ],
         bearing: view.bearing + BEARING_EPSILON_DEGREES / 2,
       }),
     ).toBe(false)

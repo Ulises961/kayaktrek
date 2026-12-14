@@ -1,15 +1,14 @@
-import { maskGridToDisc } from "@shared/landing/ambient-wind"
-import type { VelocityGridLayer } from "@shared/types/ui"
+import { maskGridToDisc } from "@/lib/landing/ambient-wind"
+import type { VelocityGridLayer } from "@/lib/types/ui"
 
 import { pixelsPerMetre, projectLngLat, type MapViewState } from "../map/project-lng-lat"
-import type { VelocityField } from "./velocity"
+import type { VelocityField } from "./velocity-field"
 
 // The forecast cell: the field is shown inside a disc around the day's route, bounded by a
 // dashed ring, rather than across the rectangle of the data (docs/adr/itinerary-frontend.md
-// "Forecast cell"). The geometry (`discCell`) and the clipping (`maskGridToDisc`) are web's
-// own, imported from frontend/lib/landing/ambient-wind.ts, so the two clients draw the same
-// disc over the same day. This file is only the adapter between mobile's VelocityField and
-// the grid layers those functions take, plus where the ring falls on a phone's screen.
+// "Forecast cell"). The geometry (`discCell`) and the clipping (`maskGridToDisc`) are in
+// lib/landing/ambient-wind.ts; this adapts a VelocityField to the grid layers they take, and
+// says where the disc falls on screen.
 
 function toGridLayers(field: VelocityField): VelocityGridLayer[] {
   const { north, south, west, east, nx, ny } = field
@@ -26,8 +25,14 @@ function toGridLayers(field: VelocityField): VelocityGridLayer[] {
     dy: ny > 1 ? (north - south) / (ny - 1) : 0,
   }
   return [
-    { header: { ...base, parameterNumber: 2, parameterNumberName: "eastward_component" }, data: field.u },
-    { header: { ...base, parameterNumber: 3, parameterNumberName: "northward_component" }, data: field.v },
+    {
+      header: { ...base, parameterNumber: 2, parameterNumberName: "eastward_component" },
+      data: field.u,
+    },
+    {
+      header: { ...base, parameterNumber: 3, parameterNumberName: "northward_component" },
+      data: field.v,
+    },
   ]
 }
 
@@ -36,7 +41,11 @@ function toGridLayers(field: VelocityField): VelocityGridLayer[] {
  * it): cells outside are masked, so no particle lives there, and flow fades towards the rim.
  * Cells already masked, such as land in the wave field, stay masked.
  */
-export function maskFieldToDisc(field: VelocityField, center: [number, number], radiusKm: number): VelocityField {
+export function maskFieldToDisc(
+  field: VelocityField,
+  center: [number, number],
+  radiusKm: number,
+): VelocityField {
   const [east, north] = maskGridToDisc(toGridLayers(field), center, radiusKm)
   return { ...field, u: east.data, v: north.data }
 }

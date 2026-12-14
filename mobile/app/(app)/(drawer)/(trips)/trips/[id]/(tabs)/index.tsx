@@ -40,6 +40,7 @@ import { MapEditControl } from "@mobile/components/trips/map-edit-control";
 import { MapVelocityOverlay } from "@mobile/components/trips/map-velocity-overlay";
 import { useOverlayLayers } from "@mobile/lib/weather/use-overlay-layers";
 import { UndoSnackbar } from "@mobile/components/trips/undo-snackbar";
+import { LocateControl } from "@mobile/components/trips/locate-control";
 import { ZoomControl } from "@mobile/components/trips/zoom-control";
 import { Screen } from "@mobile/components/ui/layout";
 import { OfflineNotice } from "@mobile/components/ui/offline-notice";
@@ -68,7 +69,7 @@ import {
   movePointByDrag,
 } from "@mobile/lib/itinerary/route-edits";
 import { boundsOf } from "@mobile/lib/map/bounds";
-import type { MapViewState } from "@mobile/lib/map/project-lng-lat";
+import type { MapViewState } from "@shared/map/project-lng-lat";
 import { MAP_STYLE } from "@mobile/lib/map/tiles";
 import { getTrip } from "@mobile/lib/trips/actions";
 import { uuidv7 } from "@mobile/lib/uuid";
@@ -901,6 +902,7 @@ export default function TripMapScreen() {
             viewRef={mapViewRef}
             size={mapSize}
             offline={isOffline}
+            bottomInset={controlsInset}
           />
 
           {draftPoint && draftScreenPoint && (
@@ -972,6 +974,7 @@ export default function TripMapScreen() {
               paddler pulls it open. mapSize is 0 until the first layout, which leaves them at
               the margin for that one frame. */}
           <ZoomControl cameraRef={cameraRef} zoom={zoom} bottomInset={controlsInset} />
+          <LocateControl cameraRef={cameraRef} zoom={zoom} bottomInset={controlsInset} />
           {canEdit && (
             <MapEditControl editing={editing} onToggle={toggleEditing} bottomInset={controlsInset} />
           )}

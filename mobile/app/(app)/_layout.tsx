@@ -5,6 +5,7 @@ import { ActivityIndicator } from "react-native"
 import { Screen } from "../../components/ui/layout"
 import { useAuth } from "../../lib/auth/auth-context"
 import { startSyncTrigger } from "../../lib/db/sync-trigger"
+import { askForLocationAtLaunch } from "../../lib/live/locate"
 import { startTripChanges } from "../../lib/live/trip-changes"
 
 // Guards every route under (app) — the group is authenticated-only, matching web's
@@ -34,6 +35,12 @@ export default function AppLayout() {
   useEffect(() => {
     if (status !== "authenticated") return
     return startSyncTrigger()
+  }, [status])
+
+  // The one automatic offer to switch location on; see lib/live/locate.ts.
+  useEffect(() => {
+    if (status !== "authenticated") return
+    void askForLocationAtLaunch()
   }, [status])
 
   // Polls the trip's change log only while foregrounded and reachable (M36).

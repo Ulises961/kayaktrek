@@ -15,6 +15,7 @@ import { Button } from "@mobile/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@mobile/components/ui/card"
 import { SectionLabel } from "@mobile/components/ui/section-label"
 import { Row, Screen, Stack } from "@mobile/components/ui/layout"
+import { ListGroup, ListGroupRow } from "@mobile/components/ui/list-group"
 import { NeedsConnectionNotice, OfflineNotice } from "@mobile/components/ui/offline-notice"
 import { Text } from "@mobile/components/ui/text"
 import { isOfflineError } from "@mobile/lib/api/client"
@@ -188,9 +189,9 @@ export default function ProfileScreen() {
         {!!me.certifications?.length && (
           <Stack className="gap-2">
             <SectionLabel>Certifications</SectionLabel>
-            {me.certifications.map((cert, index) => (
-              <Card key={cert.id ?? String(index)}>
-                <CardContent className="gap-1">
+            <ListGroup>
+              {me.certifications.map((cert, index) => (
+                <ListGroupRow key={cert.id ?? String(index)} className="gap-1">
                   <Row className="justify-between">
                     <Row className="items-center gap-1.5">
                       <AwardIcon size={12} color={palette.ocean500} />
@@ -203,9 +204,9 @@ export default function ProfileScreen() {
                       Valid until {cert.validUntil}
                     </Text>
                   )}
-                </CardContent>
-              </Card>
-            ))}
+                </ListGroupRow>
+              ))}
+            </ListGroup>
           </Stack>
         )}
 

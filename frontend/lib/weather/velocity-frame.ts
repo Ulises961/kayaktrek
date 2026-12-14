@@ -1,7 +1,12 @@
-import { pixelsPerMetre, projectLngLat, visibleBounds, type MapViewState } from "../map/project-lng-lat"
+import {
+  pixelsPerMetre,
+  projectLngLat,
+  visibleBounds,
+  type MapViewState,
+} from "../map/project-lng-lat"
 import { createParticles, stepParticles, type Particle } from "./advection"
 import { discOnScreen } from "./forecast-cell"
-import type { VelocityField } from "./velocity"
+import type { VelocityField } from "./velocity-field"
 
 // One animation frame of the velocity overlay, as pure functions — the Skia component
 // only owns the clock and the canvas. Positions are projected locally (see
@@ -43,7 +48,11 @@ export function meanSpeed(field: VelocityField): number {
  * 1 m/s flow crosses `pixelsPerSecondPerMetreSecond` screen pixels per second — and
  * that, not the zoom level, stays constant: zooming in slows the simulation to match.
  */
-export function simulationTimeScale(zoom: number, latitude: number, pixelsPerSecondPerMetreSecond: number): number {
+export function simulationTimeScale(
+  zoom: number,
+  latitude: number,
+  pixelsPerSecondPerMetreSecond: number,
+): number {
   return pixelsPerSecondPerMetreSecond / pixelsPerMetre(zoom, latitude)
 }
 
@@ -62,7 +71,10 @@ export type AdvanceFrameOptions = {
  * leaflet-velocity draws `viewport pixels * particleMultiplier` — so the density a paddler
  * sees does not depend on how big the day's forecast area is.
  */
-export function particleCountFor(size: { width: number; height: number }, particleMultiplier: number): number {
+export function particleCountFor(
+  size: { width: number; height: number },
+  particleMultiplier: number,
+): number {
   return Math.round(size.width * size.height * particleMultiplier)
 }
 
@@ -147,7 +159,11 @@ export function advanceFrame(
   realDtSeconds: number,
   options: AdvanceFrameOptions,
 ): Segment[] {
-  const scale = simulationTimeScale(view.zoom, view.center[1], options.pixelsPerSecondPerMetreSecond)
+  const scale = simulationTimeScale(
+    view.zoom,
+    view.center[1],
+    options.pixelsPerSecondPerMetreSecond,
+  )
   const before = particles.map((particle) => ({
     age: particle.age,
     ...projectPoint(view, size, particle),
@@ -189,7 +205,42 @@ export function advanceFrame(
   return segments
 }
 
-function projectPoint(view: MapViewState, size: { width: number; height: number }, particle: Particle): ScreenPoint {
+/**
+ * The pieces of a comet's tail, from the tip to the head. Each is drawn wider and stronger than
+ * the one behind it, so the tail thins and fades away. Both are fractions of the head's.
+ */
+export const COMET_TAIL_STEPS = [
+  { width: 0.35, opacity: 0.35 },
+  { width: 0.6, opacity: 0.6 },
+  { width: 0.85, opacity: 0.85 },
+]
+
+/**
+ * The shapes that make each streak a comet: a head where the particle is, and its tail cut into
+ * one piece per step of COMET_TAIL_STEPS. `tails` holds, for each step, two points (a line) per
+ * comet, so that a whole step is drawn in one go.
+ */
+export function cometShapes(segments: Segment[]): { tails: ScreenPoint[][]; heads: ScreenPoint[] } {
+  const tails: ScreenPoint[][] = COMET_TAIL_STEPS.map(() => [])
+  const heads: ScreenPoint[] = []
+  for (const [tip, head] of segments) {
+    const along = (fraction: number) => ({
+      x: tip.x + (head.x - tip.x) * fraction,
+      y: tip.y + (head.y - tip.y) * fraction,
+    })
+    tails.forEach((step, index) => {
+      step.push(along(index / tails.length), along((index + 1) / tails.length))
+    })
+    heads.push(head)
+  }
+  return { tails, heads }
+}
+
+function projectPoint(
+  view: MapViewState,
+  size: { width: number; height: number },
+  particle: Particle,
+): ScreenPoint {
   const [x, y] = projectLngLat(view, size, particle.longitude, particle.latitude)
   return { x, y }
 }

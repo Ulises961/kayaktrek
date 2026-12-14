@@ -1,4 +1,4 @@
-import { Stack as RouterStack, Link } from "expo-router"
+import { Stack as RouterStack } from "expo-router"
 import { DrawerToggleButton } from "expo-router/drawer"
 import { Newspaper } from "lucide-react-native"
 import { useCallback, useEffect, useState } from "react"
@@ -16,6 +16,7 @@ import { Card, CardContent } from "@mobile/components/ui/card"
 import { Chip } from "@mobile/components/ui/chip"
 import { SectionLabel } from "@mobile/components/ui/section-label"
 import { EmptyPanel } from "@mobile/components/ui/empty-panel"
+import { CreateAction } from "@mobile/components/ui/create-action"
 import { Row, Screen, Stack } from "@mobile/components/ui/layout"
 import { OfflineNotice } from "@mobile/components/ui/offline-notice"
 import { Text } from "@mobile/components/ui/text"
@@ -86,6 +87,7 @@ export default function LogsScreen() {
   const endorsed = logsCache.data?.endorsed ?? null
   const error = logsCache.error
   const isOffline = logsCache.isOffline
+
 
   const reloadLogs = logsCache.reload
   const load = useCallback(
@@ -162,6 +164,8 @@ export default function LogsScreen() {
   return (
     <Screen edges={["bottom"]}>
       {header}
+      {/* Recording a paddle needs the server. */}
+      <CreateAction label="New log" href="/logs/new" disabled={isOffline} testID="log-new" />
       <ScrollView
         contentContainerClassName="gap-4 p-4"
         refreshControl={
@@ -218,20 +222,13 @@ export default function LogsScreen() {
           </Stack>
         )}
 
-        <Row className="justify-between">
-          <Row className="gap-2">
-            <Chip active={tab === "mine"} onPress={() => setTab("mine")}>
-              My logs
-            </Chip>
-            <Chip active={tab === "endorsed"} onPress={() => setTab("endorsed")}>
-              Endorsed
-            </Chip>
-          </Row>
-          <Link href="/logs/new" asChild>
-            <Button size="sm" variant="cta" disabled={isOffline}>
-              + New
-            </Button>
-          </Link>
+        <Row className="gap-2">
+          <Chip active={tab === "mine"} onPress={() => setTab("mine")}>
+            My logs
+          </Chip>
+          <Chip active={tab === "endorsed"} onPress={() => setTab("endorsed")}>
+            Endorsed
+          </Chip>
         </Row>
 
         {shown.length === 0 ? (

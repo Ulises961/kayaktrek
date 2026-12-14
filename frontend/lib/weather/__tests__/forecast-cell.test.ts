@@ -1,8 +1,9 @@
-import { discCell } from "@shared/landing/ambient-wind"
+import { describe, expect, it } from "vitest"
+import { discCell } from "@/lib/landing/ambient-wind"
 
 import { projectLngLat, type MapViewState } from "../../map/project-lng-lat"
 import { discOnScreen, maskFieldToDisc } from "../forecast-cell"
-import type { VelocityField } from "../velocity"
+import type { VelocityField } from "../velocity-field"
 
 const size = { width: 400, height: 800 }
 const view: MapViewState = { center: [-4.5, 54.1], zoom: 10, bearing: 0, pitch: 0 }
@@ -98,7 +99,10 @@ describe("the forecast disc", () => {
     const kmPerDegreeLongitude = kmPerDegreeLatitude * Math.cos((center[0] * Math.PI) / 180)
     const farthest = Math.max(
       ...route.map(([latitude, longitude]) =>
-        Math.hypot((latitude - center[0]) * kmPerDegreeLatitude, (longitude - center[1]) * kmPerDegreeLongitude),
+        Math.hypot(
+          (latitude - center[0]) * kmPerDegreeLatitude,
+          (longitude - center[1]) * kmPerDegreeLongitude,
+        ),
       ),
     )
     expect(radiusKm).toBeGreaterThan(farthest)

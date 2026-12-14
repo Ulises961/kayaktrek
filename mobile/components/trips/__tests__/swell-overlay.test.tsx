@@ -1,9 +1,9 @@
 import { act, render } from "@testing-library/react-native";
 import type { RefObject } from "react";
 
-import type { MapViewState } from "@mobile/lib/map/project-lng-lat";
-import { VIEW_SETTLE_MS } from "@mobile/lib/map/view-change";
-import { SWELL_STEP_SECONDS, SWELL_STEPS } from "@mobile/lib/weather/swell-dashes";
+import type { MapViewState } from "@shared/map/project-lng-lat";
+import { VIEW_SETTLE_MS } from "@shared/map/view-change";
+import { SWELL_STEP_SECONDS, SWELL_STEPS } from "@shared/weather/swell-dashes";
 import type { VelocityField } from "@mobile/lib/weather/velocity";
 
 import {
@@ -52,7 +52,7 @@ jest.mock("react-native-reanimated", () => ({
   },
 }));
 
-// 5 x 5 data points ~2.8 km apart: about 62 px at zoom 10, so each is a node.
+// 5 x 5 data points ~2.8 km apart: about 44 px at zoom 9.5, so each is a node.
 const field: VelocityField = {
   north: 54.15,
   south: 54.05,
@@ -64,7 +64,7 @@ const field: VelocityField = {
   v: new Array(25).fill(0),
 };
 
-const flatView: MapViewState = { center: [-4.5, 54.1], zoom: 10, bearing: 0, pitch: 0 };
+const flatView: MapViewState = { center: [-4.5, 54.1], zoom: 9.5, bearing: 0, pitch: 0 };
 const size = { width: 400, height: 800 };
 
 function viewRef(view: MapViewState | null): RefObject<MapViewState | null> {
@@ -195,7 +195,7 @@ describe("SwellOverlay", () => {
     await advance(nextFrame, SHOWING_AFTER_MS);
     expect(dashesShowing()).toBeGreaterThan(0);
 
-    ref.current = { ...flatView, zoom: 9.6 };
+    ref.current = { ...flatView, zoom: 9.1 };
     await nextFrame();
 
     expect(dashesShowing()).toBe(0);
@@ -208,7 +208,7 @@ describe("SwellOverlay", () => {
     await advance(nextFrame, SHOWING_AFTER_MS);
 
     for (let step = 1; step <= 20; step++) {
-      ref.current = { ...flatView, zoom: 10 - step * 0.05 };
+      ref.current = { ...flatView, zoom: 9.5 - step * 0.05 };
       await nextFrame(FRAME_MS);
       expect(dashesShowing()).toBe(0);
     }
@@ -220,7 +220,7 @@ describe("SwellOverlay", () => {
     await render(<SwellOverlay field={field} viewRef={ref} size={size} />);
     await advance(nextFrame, SHOWING_AFTER_MS);
 
-    ref.current = { ...flatView, zoom: 9.6 };
+    ref.current = { ...flatView, zoom: 9.1 };
     await nextFrame();
     await advance(nextFrame, VIEW_SETTLE_MS / 2);
     expect(dashesShowing()).toBe(0);

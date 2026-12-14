@@ -60,3 +60,10 @@ export function coverCautions(
   }
   return cautions
 }
+
+/**
+ * A requirement for paperwork ("Permits / licences"): untyped on purpose, since no gear covers it.
+ */
+export function isDocumentRequirement(requirement: TripRequirement): boolean {
+  return !requirement.gearType && requirement.category === "travel"
+}

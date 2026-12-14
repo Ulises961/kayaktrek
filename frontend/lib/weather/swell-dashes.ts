@@ -1,7 +1,12 @@
-import { pixelsPerMetre, projectLngLat, visibleBounds, type MapViewState } from "../map/project-lng-lat"
+import {
+  pixelsPerMetre,
+  projectLngLat,
+  visibleBounds,
+  type MapViewState,
+} from "../map/project-lng-lat"
 import { sampleField } from "./advection"
 import type { ScreenPoint } from "./velocity-frame"
-import type { VelocityField } from "./velocity"
+import type { VelocityField } from "./velocity-field"
 
 // Swell is not drawn as moving particles. Each data point shows ONE dash at a time, drawn as a
 // wave crest: a short line across the flow, square to the way the swell travels (along it, it
@@ -54,7 +59,7 @@ export const SWELL_SKIP_PROBABILITY = 0.2
 // The lattice keeps its points between these on screen: closer is a crowd, further leaves too
 // little in the field to read. Spacing is halved or doubled until it is under the maximum,
 // which leaves it above half of it — so the minimum follows from the maximum.
-export const SWELL_MAX_SPACING_PIXELS = 72
+export const SWELL_MAX_SPACING_PIXELS = 48
 export const SWELL_MIN_SPACING_PIXELS = SWELL_MAX_SPACING_PIXELS / 2
 // Points this far (px) outside the screen are kept, so a dash does not pop in at the edge.
 export const SWELL_VISIBLE_PADDING_PIXELS = 80
@@ -126,7 +131,11 @@ function strongestSpeed(field: VelocityField): number {
 // A node that sits exactly on a data point takes that point's own value. The bilinear
 // sampler refuses to answer if any of the four cells around a position is masked — even one
 // with no weight — which would drop a node just because a neighbouring point is land.
-function valueAt(field: VelocityField, latitude: number, longitude: number): [number, number] | null {
+function valueAt(
+  field: VelocityField,
+  latitude: number,
+  longitude: number,
+): [number, number] | null {
   const column = ((longitude - field.west) / (field.east - field.west)) * (field.nx - 1)
   const row = ((field.north - latitude) / (field.north - field.south)) * (field.ny - 1)
   const nearestColumn = Math.round(column)
@@ -156,10 +165,12 @@ function flowDirectionOnScreen(
   v: number,
 ): { x: number; y: number } {
   const speed = Math.hypot(u, v)
-  const probeLatitude = latitude + ((v / speed) * DIRECTION_PROBE_METRES) / METRES_PER_DEGREE_LATITUDE
+  const probeLatitude =
+    latitude + ((v / speed) * DIRECTION_PROBE_METRES) / METRES_PER_DEGREE_LATITUDE
   const probeLongitude =
     longitude +
-    ((u / speed) * DIRECTION_PROBE_METRES) / (METRES_PER_DEGREE_LATITUDE * Math.cos((latitude * Math.PI) / 180))
+    ((u / speed) * DIRECTION_PROBE_METRES) /
+      (METRES_PER_DEGREE_LATITUDE * Math.cos((latitude * Math.PI) / 180))
   const [x0, y0] = projectLngLat(view, size, longitude, latitude)
   const [x1, y1] = projectLngLat(view, size, probeLongitude, probeLatitude)
   const length = Math.hypot(x1 - x0, y1 - y0)
@@ -169,8 +180,8 @@ function flowDirectionOnScreen(
 /**
  * The points a swell dash is drawn at. They are the field's own data points when those are a
  * comfortable distance apart on screen; zoomed far in they are filled in between (the field
- * is interpolated), and zoomed far out they are thinned, so they are always between 36 and
- * 72 px apart. The lattice is anchored to the field's corner, so it does not shift when the
+ * is interpolated), and zoomed far out they are thinned, so they are always between
+ * SWELL_MIN_SPACING_PIXELS and SWELL_MAX_SPACING_PIXELS apart. The lattice is anchored to the field's corner, so it does not shift when the
  * map is panned, and only points on or near the screen are kept.
  *
  * With `chaos` above 0 the points are not on that lattice exactly: each is nudged by up to
@@ -187,7 +198,8 @@ export function swellLattice(
   if (field.nx < 2 || field.ny < 2) return []
 
   const centreLatitude = (field.north + field.south) / 2
-  const metresPerDegreeLongitude = METRES_PER_DEGREE_LATITUDE * Math.cos((centreLatitude * Math.PI) / 180)
+  const metresPerDegreeLongitude =
+    METRES_PER_DEGREE_LATITUDE * Math.cos((centreLatitude * Math.PI) / 180)
   const gridStepLongitude = (field.east - field.west) / (field.nx - 1)
   const gridStepLatitude = (field.north - field.south) / (field.ny - 1)
   const gridSpacingMetres = Math.min(
@@ -206,10 +218,22 @@ export function swellLattice(
   const bounds = visibleBounds(view, size, SWELL_VISIBLE_PADDING_PIXELS)
   const lastColumn = Math.floor((field.east - field.west) / stepLongitude + GRID_POINT_TOLERANCE)
   const lastRow = Math.floor((field.north - field.south) / stepLatitude + GRID_POINT_TOLERANCE)
-  const firstColumn = Math.max(0, Math.ceil((bounds.west - field.west) / stepLongitude - GRID_POINT_TOLERANCE))
-  const endColumn = Math.min(lastColumn, Math.floor((bounds.east - field.west) / stepLongitude + GRID_POINT_TOLERANCE))
-  const firstRow = Math.max(0, Math.ceil((field.north - bounds.north) / stepLatitude - GRID_POINT_TOLERANCE))
-  const endRow = Math.min(lastRow, Math.floor((field.north - bounds.south) / stepLatitude + GRID_POINT_TOLERANCE))
+  const firstColumn = Math.max(
+    0,
+    Math.ceil((bounds.west - field.west) / stepLongitude - GRID_POINT_TOLERANCE),
+  )
+  const endColumn = Math.min(
+    lastColumn,
+    Math.floor((bounds.east - field.west) / stepLongitude + GRID_POINT_TOLERANCE),
+  )
+  const firstRow = Math.max(
+    0,
+    Math.ceil((field.north - bounds.north) / stepLatitude - GRID_POINT_TOLERANCE),
+  )
+  const endRow = Math.min(
+    lastRow,
+    Math.floor((field.north - bounds.south) / stepLatitude + GRID_POINT_TOLERANCE),
+  )
 
   const strongest = strongestSpeed(field)
   if (strongest === 0) return []
@@ -234,17 +258,28 @@ export function swellLattice(
       // Unique to this lattice position (and refinement, which changes what a position is), and
       // the same wherever the map is panned, so nothing about a point shifts under a pan.
       const seed =
-        (Math.imul(row + 1, 73856093) ^ Math.imul(column + 1, 19349663) ^ Math.imul(refinementExponent + 32, 83492791)) >>> 0
+        (Math.imul(row + 1, 73856093) ^
+          Math.imul(column + 1, 19349663) ^
+          Math.imul(refinementExponent + 32, 83492791)) >>>
+        0
 
       // The flow, strength and direction are those of the grid position; only where the dash is
       // drawn, when it is, and how fast it runs are nudged. Kept inside the field.
       const jitteredLatitude = Math.min(
         field.north,
-        Math.max(field.south, latitude + signed(seed, SALT_POSITION_LATITUDE) * SWELL_POSITION_JITTER * chaos * stepLatitude),
+        Math.max(
+          field.south,
+          latitude +
+            signed(seed, SALT_POSITION_LATITUDE) * SWELL_POSITION_JITTER * chaos * stepLatitude,
+        ),
       )
       const jitteredLongitude = Math.min(
         field.east,
-        Math.max(field.west, longitude + signed(seed, SALT_POSITION_LONGITUDE) * SWELL_POSITION_JITTER * chaos * stepLongitude),
+        Math.max(
+          field.west,
+          longitude +
+            signed(seed, SALT_POSITION_LONGITUDE) * SWELL_POSITION_JITTER * chaos * stepLongitude,
+        ),
       )
       const phase = cycles + signed(seed, SALT_PHASE) * SWELL_PHASE_JITTER * chaos
 
@@ -306,9 +341,13 @@ export function swellDashes(
     // This cycle's own randomness: the same for every dash in it, different from the next cycle's.
     const salt = (what: number) => CYCLE_SALT_BASE + cycleIndex * CYCLE_SALTS + what
     if (unit(node.seed, salt(CYCLE_SKIP)) < SWELL_SKIP_PROBABILITY * chaos) continue
-    const stepPixels = SWELL_STEP_PIXELS * (1 + signed(node.seed, salt(CYCLE_STEP)) * SWELL_STEP_VARIATION * chaos)
-    const lateralPixels = signed(node.seed, salt(CYCLE_LATERAL)) * SWELL_LATERAL_WOBBLE_PIXELS * chaos
-    const lengthPixels = SWELL_DASH_PIXELS * (1 + signed(node.seed, salt(CYCLE_LENGTH)) * SWELL_LENGTH_VARIATION * chaos)
+    const stepPixels =
+      SWELL_STEP_PIXELS * (1 + signed(node.seed, salt(CYCLE_STEP)) * SWELL_STEP_VARIATION * chaos)
+    const lateralPixels =
+      signed(node.seed, salt(CYCLE_LATERAL)) * SWELL_LATERAL_WOBBLE_PIXELS * chaos
+    const lengthPixels =
+      SWELL_DASH_PIXELS *
+      (1 + signed(node.seed, salt(CYCLE_LENGTH)) * SWELL_LENGTH_VARIATION * chaos)
 
     // A dash is a wave crest, so it lies across the flow, square to the way the swell runs; the
     // steps and the sideways wobble are measured along and across that same direction. The

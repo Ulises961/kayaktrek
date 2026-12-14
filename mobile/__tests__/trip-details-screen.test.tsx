@@ -1,4 +1,4 @@
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native"
+import { act, fireEvent, render, waitFor, within } from "@testing-library/react-native"
 import { Alert } from "react-native"
 
 import { TRIP_STATE, TripFieldsSchema, type TripState } from "@shared/dtos/trip"
@@ -13,6 +13,7 @@ import { useTripHeader, type TripHeaderView } from "../lib/trips/use-trip-header
 jest.mock("expo-router", () => ({ useLocalSearchParams: () => ({ id: "trip-1" }) }))
 jest.mock("../lib/trips/use-trip-header", () => ({ useTripHeader: jest.fn() }))
 jest.mock("../lib/trips/actions", () => ({ startTrip: jest.fn(), updateTrip: jest.fn() }))
+jest.mock("../lib/live/actions", () => ({ closeDay: jest.fn() }))
 jest.mock("../lib/db/mutation-queue", () => ({
   ...jest.requireActual("../lib/db/mutation-queue"),
   enqueueMutation: jest.fn(),
@@ -102,6 +103,38 @@ describe("TripDetailsScreen", () => {
 
     expect(getByTestId("trip-start")).toBeTruthy()
     expect(queryByTestId("trip-pause")).toBeNull()
+  })
+
+  it("keeps what the leader can do in a zone of the trip's own card", async () => {
+    loaded(tripIn(TRIP_STATE.HAPPENING), { isLeader: true })
+
+    const { getByTestId } = await renderDetails()
+
+    const zone = within(getByTestId("trip-action-zone"))
+    expect(zone.getByText("Trip actions")).toBeTruthy()
+    expect(zone.getByTestId("trip-pause")).toBeTruthy()
+    expect(zone.getByText("Close day")).toBeTruthy()
+  })
+
+  it("puts the actions away while the card is a form, so they are not taken for part of it", async () => {
+    loaded(tripIn(TRIP_STATE.HAPPENING), { isLeader: true })
+    const { getByTestId, queryByTestId } = await renderDetails()
+
+    await fireEvent.press(getByTestId("trip-edit"))
+
+    expect(queryByTestId("trip-action-zone")).toBeNull()
+  })
+
+  it("draws no empty zone for crew, nor for a finished trip", async () => {
+    loaded(tripIn(TRIP_STATE.HAPPENING), { isLeader: false })
+    const crew = await renderDetails()
+    expect(crew.queryByTestId("trip-action-zone")).toBeNull()
+    expect(crew.queryByText("Close day")).toBeNull()
+    await crew.unmount()
+
+    loaded(tripIn(TRIP_STATE.PAST), { isLeader: true })
+    const past = await renderDetails()
+    expect(past.queryByTestId("trip-action-zone")).toBeNull()
   })
 
   it("offers the leader of a trip under way pause, finish and an extra day", async () => {

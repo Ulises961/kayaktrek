@@ -14,7 +14,8 @@ export type WatchdogDeps = EngineDeps & { currentFix: () => Promise<PositionFix 
 async function currentFix(): Promise<PositionFix | null> {
   try {
     const location = await Promise.race([
-      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      // A wake-up in the background must not open the "turn on location" dialog.
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: false }),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error("no fix in time")), FIX_TIMEOUT_MS)),
     ])
     return fixFromLocation(location)

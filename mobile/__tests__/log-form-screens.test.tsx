@@ -2,7 +2,6 @@ import { render } from "@testing-library/react-native"
 
 import { WithCachedSurfaces } from "../test-utils/cached-surfaces"
 
-import LogDetailScreen from "../app/(app)/(drawer)/(logs)/logs/[id]"
 import NewLogScreen from "../app/(app)/(drawer)/(logs)/logs/new"
 import { getSession } from "../lib/auth/session"
 import { loadCachedLog } from "../lib/db/logs-cache"
@@ -51,22 +50,25 @@ beforeEach(() => {
   })
 })
 
-// The form is five fields, a four-line notes box and one or two full-width
-// buttons. In a fixed Screen with the keyboard up, the notes field and the
-// submit sit under the keyboard with no way to reach them — the form cannot be
-// completed on a phone. Nobody had seen the edit screen to notice: /logs/[id]
-// pointed at a route that did not exist until PR #265.
-describe("log form screens scroll", () => {
-  it("lets the owner reach the submit on the edit screen", async () => {
-    const { findByTestId } = await render(<LogDetailScreen />, { wrapper: WithCachedSurfaces })
+// The form is five fields and a four-line notes box. In a fixed Screen with the
+// keyboard up, the notes field and the submit sat under the keyboard with no way
+// to reach them. Nobody had seen the edit screen to notice: /logs/[id] pointed at
+// a route that did not exist until PR #265. Since M45 the fields scroll and the
+// submit is pinned at the foot, outside the scroll, so it is always in reach.
+function isInside(node: { parent: unknown } | null, ancestor: unknown) {
+  let current = node?.parent as { parent: unknown } | null
+  while (current && current !== ancestor) current = current.parent as { parent: unknown } | null
+  return current !== null
+}
 
-    expect(await findByTestId("log-form-scroll")).toBeTruthy()
-  })
+describe("log form screens", () => {
+  it("scrolls the fields on the new-log screen and pins Create outside them", async () => {
+    const { findByTestId, getByTestId } = await render(<NewLogScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
 
-  it("lets the submit be reached on the new-log screen", async () => {
-    const { findByTestId } = await render(<NewLogScreen />, { wrapper: WithCachedSurfaces })
-
-    expect(await findByTestId("log-form-scroll")).toBeTruthy()
+    const scroll = await findByTestId("form-scroll")
+    expect(isInside(getByTestId("log-form-submit"), scroll)).toBe(false)
   })
 
   it("still renders the form itself, not just the container", async () => {

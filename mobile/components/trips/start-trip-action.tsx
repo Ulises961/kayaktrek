@@ -5,7 +5,7 @@ import { TRIP_STATE, type TripState } from "@shared/dtos/trip"
 
 import { startTrip } from "../../lib/trips/actions"
 import { Button } from "../ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "../ui/card"
+import { Stack } from "../ui/layout"
 import { Text } from "../ui/text"
 
 // The leader's "set off" on the phone: building → happening. Online-only, unlike the
@@ -13,7 +13,7 @@ import { Text } from "../ui/text"
 // contact's missed-checkpoint alert and what opens the Live screen, so the server has
 // to have actually heard it. A failure shows the server's own reason instead of
 // queueing; the paddler is told to try again with signal.
-export function StartTripCard({
+export function StartTripAction({
   tripId,
   state,
   onStarted,
@@ -52,23 +52,18 @@ export function StartTripCard({
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Ready to set off?</CardTitle>
-      </CardHeader>
-      <CardContent className="gap-3">
-        <Text className="text-sm text-muted-foreground">
-          Starting needs a connection, so do it before you leave coverage.
+    <Stack className="gap-2">
+      <Text className="text-sm text-muted-foreground">
+        Ready to set off? Starting needs a connection, so do it before you leave coverage.
+      </Text>
+      {error && (
+        <Text className="text-sm text-destructive" testID="start-trip-error">
+          {error}
         </Text>
-        {error && (
-          <Text className="text-sm text-destructive" testID="start-trip-error">
-            {error}
-          </Text>
-        )}
-        <Button variant="cta" disabled={starting} onPress={confirmStart} testID="trip-start">
-          {starting ? "Starting…" : "Start trip"}
-        </Button>
-      </CardContent>
-    </Card>
+      )}
+      <Button variant="cta" disabled={starting} onPress={confirmStart} testID="trip-start">
+        {starting ? "Starting…" : "Start trip"}
+      </Button>
+    </Stack>
   )
 }

@@ -1,6 +1,6 @@
-import { Link, Stack as RouterStack, useLocalSearchParams } from "expo-router"
+import { Link, Stack as RouterStack, useFocusEffect, useLocalSearchParams } from "expo-router"
 import { PackageCheckIcon, PackageIcon } from "lucide-react-native"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import { Alert, ScrollView } from "react-native"
 
 import type { GearType } from "@shared/dtos/gear-type"
@@ -13,16 +13,17 @@ import {
   coverCandidates,
   coverCautions,
   type CoverCaution,
+  isDocumentRequirement,
 } from "@shared/inventory/cover"
 import { bucketByCategory, gearTypeNoun } from "@shared/inventory/format"
 import { palette } from "@shared/tokens"
 
-import { GearTypePicker } from "@mobile/components/inventory/gear-type-picker"
+import { AddRequirementForm } from "@mobile/components/inventory/add-requirement-form"
+import { SetRequirementType } from "@mobile/components/inventory/set-requirement-type"
 import { Badge } from "@mobile/components/ui/badge"
 import { Button } from "@mobile/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@mobile/components/ui/card"
 import { Chip } from "@mobile/components/ui/chip"
-import { Input } from "@mobile/components/ui/input"
 import { Row, Screen, Stack } from "@mobile/components/ui/layout"
 import { OfflineNotice } from "@mobile/components/ui/offline-notice"
 import { SectionLabel } from "@mobile/components/ui/section-label"
@@ -50,6 +51,7 @@ import {
   getItemCategories,
   getMyItems,
   removeRequirement,
+  setRequirementGearType,
   unclaimRequirement,
 } from "@mobile/lib/inventory/actions"
 import {
@@ -99,17 +101,12 @@ export default function InventoryScreen() {
 
   const [inventoryId, setInventoryId] = useState<string | null>(null)
 
-  const [newRequirementName, setNewRequirementName] = useState("")
-  // The slug the next requirement is filed under — chosen from the item categories, never typed.
-  const [newRequirementCategory, setNewRequirementCategory] = useState<string | null>(null)
-  // A requirement stores its category as a slug; these name the groups and fill the chips. They
-  // only label, so a failed fetch leaves them empty and costs the headings, not the checklist.
+  // A requirement stores its category as a slug; these name the groups. They only label, so a failed fetch leaves them empty and costs the headings, not the checklist.
   // The ref is what the cache save reads, since it runs before the next render.
   const [categories, setCategories] = useState<ItemCategory[]>([])
   const categoriesRef = useRef<ItemCategory[]>([])
-  // What a new requirement can be (M44). Adding one needs a connection, so these are not cached.
+  // What a requirement can need (M44). Naming one takes a connection, so these are not cached.
   const [gearTypes, setGearTypes] = useState<GearType[]>([])
-  const [newRequirementGearType, setNewRequirementGearType] = useState<GearType | null>(null)
   const [coveringId, setCoveringId] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
 
@@ -218,21 +215,16 @@ export default function InventoryScreen() {
       change.payload.tripId === id,
   )
 
-  useEffect(() => {
-    void load()
-  }, [load])
-
-  useEffect(() => {
-    void loadGear()
-  }, [loadGear])
-
-  // Loaded on mount, not on first tab press. The kit used to be fetched only
-  // when its tab was opened, which made its cache lazy too: a device that never
-  // tapped "My kit" while connected had nothing to show once it went offline —
-  // and "did I pack the spare paddle" is asked at the put-in, not at home.
-  useEffect(() => {
-    void loadKit()
-  }, [loadKit])
+  // On focus, not only on mount: gear added or typed on the Gear screen has to count on return.
+  // The kit loads here too rather than on first tab press, so that its cache is filled for a
+  // paddler who only reads it once offline, at the put-in.
+  useFocusEffect(
+    useCallback(() => {
+      void load()
+      void loadGear()
+      void loadKit()
+    }, [load, loadGear, loadKit]),
+  )
 
   // Someone else changed the trip's requirements, a contribution, or the crew who cover
   // them (M36). The paddler's own gear closet is not trip-scoped, so it is left alone.
@@ -249,21 +241,29 @@ export default function InventoryScreen() {
     setTab(next)
   }
 
-  async function handleAddRequirement() {
-    if (!inventoryId || !newRequirementName.trim()) return
+  async function handleAddRequirement(name: string, gearTypeId: string): Promise<boolean> {
+    if (!inventoryId) return false
     try {
-      // A type carries its own category, which the server takes from it.
-      const created = await addRequirement(inventoryId, {
-        name: newRequirementName.trim(),
-        category: newRequirementGearType ? undefined : (newRequirementCategory ?? undefined),
-        gearTypeId: newRequirementGearType?.id,
-      })
+      // The type carries its own category, which the server takes from it.
+      const created = await addRequirement(inventoryId, { name, gearTypeId })
       requirementsCache.setData((prev) => [...(prev ?? []), created])
-      setNewRequirementName("")
-      setNewRequirementCategory(null)
-      setNewRequirementGearType(null)
+      return true
     } catch (err) {
       requirementsCache.setError(err instanceof Error ? err.message : "Failed to add requirement.")
+      return false
+    }
+  }
+
+  async function handleSetType(requirement: TripRequirement, gearType: GearType) {
+    if (!inventoryId || !requirement.id || !gearType.id) return
+    setBusyId(requirement.id)
+    try {
+      const updated = await setRequirementGearType(inventoryId, requirement.id, gearType.id)
+      requirementsCache.setData((prev) => prev?.map((r) => (r.id === requirement.id ? updated : r)) ?? null)
+    } catch (err) {
+      requirementsCache.setError(err instanceof Error ? err.message : "Failed to set the type.")
+    } finally {
+      setBusyId(null)
     }
   }
 
@@ -468,51 +468,7 @@ export default function InventoryScreen() {
             Covering an item is sent when you have signal. Adding, removing and withdrawing need a
             connection.
           </OfflineNotice>
-          <Row className="gap-2">
-            <Input
-              className="flex-1"
-              placeholder="Add a requirement"
-              value={newRequirementName}
-              onChangeText={setNewRequirementName}
-              editable={!isOffline}
-              onSubmitEditing={() => void handleAddRequirement()}
-            />
-            <Button
-              size="sm"
-              variant="cta"
-              disabled={isOffline}
-              onPress={() => void handleAddRequirement()}
-            >
-              Add
-            </Button>
-          </Row>
-          <GearTypePicker
-            gearTypes={gearTypes}
-            value={newRequirementGearType?.id ?? null}
-            onChange={setNewRequirementGearType}
-            shareableOnly
-            disabled={isOffline}
-            label="Requirement type"
-          />
-          {/* A type carries its own category, so the category choice is only for an untyped one. */}
-          {categories.length > 0 && !newRequirementGearType && (
-            <Row className="flex-wrap gap-2">
-              {categories.map((category) => (
-                <Chip
-                  key={category.slug}
-                  active={newRequirementCategory === category.slug}
-                  disabled={isOffline}
-                  onPress={() =>
-                    setNewRequirementCategory(
-                      newRequirementCategory === category.slug ? null : category.slug,
-                    )
-                  }
-                >
-                  {category.name}
-                </Chip>
-              ))}
-            </Row>
-          )}
+          <AddRequirementForm gearTypes={gearTypes} disabled={isOffline} onAdd={handleAddRequirement} />
           {error && <Text className="text-sm text-destructive">{error}</Text>}
           {bucketByCategory(requirements ?? [], (r) => r.category, categories).flatMap((bucket) => [
             <SectionLabel
@@ -530,6 +486,19 @@ export default function InventoryScreen() {
                 (change) => change.entityId === requirement.id,
               )
               const candidates = candidatesFor(requirement)
+              const offer = queuedContribution
+                ? "queued"
+                : myContribution
+                  ? "mine"
+                  : isDocumentRequirement(requirement)
+                    ? "document"
+                    : !requirement.gearType
+                      ? "untyped"
+                      : candidates.length === 0
+                        ? "none"
+                        : candidates.length === 1
+                          ? "one"
+                          : "several"
               return (
                 <Card key={requirement.id}>
                   <CardHeader>
@@ -559,7 +528,33 @@ export default function InventoryScreen() {
                         ))}
                       </Stack>
                     )}
-                    <Row className="gap-2">
+                    {queuedContribution && (
+                      <Text className="text-xs text-muted-foreground">
+                        {`You're bringing ${
+                          myItems.find((item) => item.id === queuedContribution.payload.itemId)?.name ??
+                          "an item"
+                        } (not sent yet)`}
+                      </Text>
+                    )}
+                    {offer === "document" && (
+                      <Text className="text-sm text-muted-foreground">
+                        Paperwork is kept under Logistics.
+                      </Text>
+                    )}
+                    {offer === "untyped" && (
+                      <SetRequirementType
+                        requirementName={requirement.name ?? ""}
+                        gearTypes={gearTypes}
+                        disabled={isOffline || busyId === requirement.id}
+                        onSet={(gearType) => void handleSetType(requirement, gearType)}
+                      />
+                    )}
+                    {offer === "none" && (
+                      <Text className="text-sm text-muted-foreground">
+                        {`You have no ${gearTypeNoun(requirement.gearType?.name ?? "item")} to bring.`}
+                      </Text>
+                    )}
+                    <Row className="flex-wrap gap-2" testID={`requirement-actions-${requirement.id}`}>
                       {requirement.proposedBy?.user?.id === userId && (
                         <Button
                           size="sm"
@@ -570,24 +565,16 @@ export default function InventoryScreen() {
                           Remove
                         </Button>
                       )}
-                      {queuedContribution ? (
-                        <Stack className="flex-1 gap-1">
-                          <Text className="text-xs text-muted-foreground">
-                            {`You're bringing ${
-                              myItems.find((item) => item.id === queuedContribution.payload.itemId)?.name ??
-                              "an item"
-                            } (not sent yet)`}
-                          </Text>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="self-start"
-                            onPress={() => void dismiss(queuedContribution.mutationId)}
-                          >
-                            Undo
-                          </Button>
-                        </Stack>
-                      ) : myContribution ? (
+                      {queuedContribution && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onPress={() => void dismiss(queuedContribution.mutationId)}
+                        >
+                          Undo
+                        </Button>
+                      )}
+                      {offer === "mine" && (
                         <Button
                           size="sm"
                           variant="outline"
@@ -596,8 +583,9 @@ export default function InventoryScreen() {
                         >
                           Withdraw
                         </Button>
-                      ) : candidates.length === 1 ? (
-                        // One item can fill it: one tap.
+                      )}
+                      {/* One item can fill it: one tap. */}
+                      {offer === "one" && (
                         <Button
                           size="sm"
                           disabled={busyId === requirement.id}
@@ -605,7 +593,8 @@ export default function InventoryScreen() {
                         >
                           {`Bring my ${candidates[0].name}`}
                         </Button>
-                      ) : candidates.length > 1 ? (
+                      )}
+                      {offer === "several" && (
                         <Button
                           size="sm"
                           disabled={busyId === requirement.id}
@@ -615,19 +604,13 @@ export default function InventoryScreen() {
                         >
                           Cover
                         </Button>
-                      ) : (
-                        <Stack className="flex-1 gap-1">
-                          <Text className="text-sm text-muted-foreground">
-                            {requirement.gearType
-                              ? `You have no ${gearTypeNoun(requirement.gearType.name)} to bring.`
-                              : "You have no owned gear to bring."}
-                          </Text>
-                          <Link href="/gear" asChild>
-                            <Button size="sm" variant="outline" className="self-start">
-                              Add one in Gear
-                            </Button>
-                          </Link>
-                        </Stack>
+                      )}
+                      {offer === "none" && (
+                        <Link href="/gear" asChild>
+                          <Button size="sm" variant="outline">
+                            Add one in Gear
+                          </Button>
+                        </Link>
                       )}
                     </Row>
                     {coveringId === requirement.id && candidates.length > 1 && (

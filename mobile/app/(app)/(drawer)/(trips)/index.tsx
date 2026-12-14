@@ -1,4 +1,4 @@
-import { Link, Stack as RouterStack } from "expo-router"
+import { Stack as RouterStack } from "expo-router"
 import { DrawerToggleButton } from "expo-router/drawer"
 import { Kayak } from "lucide-react-native"
 import { useCallback, useEffect, useState } from "react"
@@ -7,6 +7,7 @@ import { ActivityIndicator, RefreshControl, ScrollView } from "react-native"
 import { TripCard } from "@mobile/components/trips/trip-card"
 import { Button } from "@mobile/components/ui/button"
 import { EmptyPanel } from "@mobile/components/ui/empty-panel"
+import { CreateAction } from "@mobile/components/ui/create-action"
 import { Screen, Stack } from "@mobile/components/ui/layout"
 import { OfflineNotice } from "@mobile/components/ui/offline-notice"
 import { SectionLabel } from "@mobile/components/ui/section-label"
@@ -101,22 +102,18 @@ export default function TripListScreen() {
     )
   }
 
+  const createTrip = <CreateAction label="New trip" href="/trips/new" testID="trip-new" />
+
   if (trips && trips.length === 0) {
     return (
-      <Screen edges={["bottom"]} className="items-center p-6">
+      <Screen edges={["bottom"]}>
         {header}
+        {createTrip}
         <EmptyPanel
-          className="mt-4"
+          className="m-6 mt-4"
           icon={Kayak}
           title="No trips yet"
-          description="Plan one here, or on the web. Trips you plan anywhere appear in this list."
-          action={
-            <Link href="/trips/new" asChild>
-              <Button variant="cta" testID="trip-new-empty">
-                Create a trip
-              </Button>
-            </Link>
-          }
+          description="Plan one with New trip above, or on the web. Trips you plan anywhere appear in this list."
         />
       </Screen>
     )
@@ -125,6 +122,7 @@ export default function TripListScreen() {
   return (
     <Screen edges={["bottom"]}>
       {header}
+      {createTrip}
       <OfflineNotice visible={isOffline} cachedAt={cachedAt} onRetry={() => void load(true)}>
         These are your trips as last synced. Pull down to refresh once you are back online.
       </OfflineNotice>
@@ -138,11 +136,6 @@ export default function TripListScreen() {
           <RefreshControl refreshing={isRefreshing} onRefresh={() => void load(true)} />
         }
       >
-        <Link href="/trips/new" asChild>
-          <Button variant="cta" testID="trip-new">
-            New trip
-          </Button>
-        </Link>
         {groupTrips(trips ?? []).map((group) => (
           <Stack key={group.state} className="gap-3">
             <SectionLabel testID={`group-${group.state}`}>{group.title}</SectionLabel>

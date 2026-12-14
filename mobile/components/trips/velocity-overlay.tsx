@@ -1,23 +1,26 @@
-import { Canvas, Points, type SkPoint } from "@shopify/react-native-skia"
+import { Canvas, Group, Points, type SkPoint } from "@shopify/react-native-skia"
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react"
 import { StyleSheet } from "react-native"
 import { useSharedValue } from "react-native-reanimated"
 
-import type { Particle } from "../../lib/weather/advection"
-import type { MapViewState } from "../../lib/map/project-lng-lat"
-import { VIEW_SETTLE_MS, viewChanged } from "../../lib/map/view-change"
+import type { Particle } from "@shared/weather/advection"
+import type { MapViewState } from "@shared/map/project-lng-lat"
+import { VIEW_SETTLE_MS, viewChanged } from "@shared/map/view-change"
 import {
   advanceFrame,
   AREA_PADDING_PX,
+  COMET_TAIL_STEPS,
+  cometShapes,
   particleCountFor,
   particleCountForForecast,
   seedParticles,
-} from "../../lib/weather/velocity-frame"
+} from "@shared/weather/velocity-frame"
 import type { VelocityField } from "../../lib/weather/velocity"
 
-// M35: the animated wind field, drawn as short trails over the map. Particles live in
+// M35: the animated wind field, drawn as comets over the map: a round head with a tail that
+// narrows and fades behind it. Particles live in
 // longitude/latitude and are projected locally every frame from the map's own view state
-// (lib/map/project-lng-lat.ts). Swell is not drawn here: it has its own renderer
+// (@shared/map/project-lng-lat). Swell is not drawn here: it has its own renderer
 // (swell-overlay.tsx), and the dashed ring that marks the forecast area is forecast-ring.tsx.
 //
 // While the map is being zoomed or panned the trails are taken away, and put back only
@@ -46,15 +49,19 @@ const MAX_FRAME_SECONDS = 0.05
 
 export const WIND_FADE_IN_MS = 300
 export const WIND_TRAIL_OPACITY = 0.85
+export const WIND_HEAD_WIDTH = 4.5
+// Longer than a plain streak, so the tail still reads behind the head in a light wind.
+const WIND_TAIL_SECONDS = 0.7
+const WIND_MIN_TAIL_PX = 10
 
 export function VelocityOverlay({
   field,
   viewRef,
   size,
   color,
-  // Web's planner values: wind 0.0016 with 2.5 px lines.
+  // Web's planner density for wind.
   particleMultiplier = 0.0016,
-  strokeWidth = 2.5,
+  headWidth = WIND_HEAD_WIDTH,
   disc,
 }: {
   field: VelocityField
@@ -63,11 +70,15 @@ export function VelocityOverlay({
   size: { width: number; height: number }
   color: string
   particleMultiplier?: number
-  strokeWidth?: number
+  headWidth?: number
   /** The forecast area, [latitude, longitude] and a radius: density follows how much of the screen it covers. */
   disc?: { center: [number, number]; radiusKm: number }
 }) {
-  const lines = useSharedValue<SkPoint[]>([])
+  // One list of points per step of the tail (COMET_TAIL_STEPS), from the tip to the head.
+  const tail0 = useSharedValue<SkPoint[]>([])
+  const tail1 = useSharedValue<SkPoint[]>([])
+  const tail2 = useSharedValue<SkPoint[]>([])
+  const heads = useSharedValue<SkPoint[]>([])
   // Held at 0 while the trails are away, then ramped up to WIND_TRAIL_OPACITY.
   const opacity = useSharedValue(0)
   const sizeRef = useRef(size)
@@ -81,6 +92,7 @@ export function VelocityOverlay({
 
   useEffect(() => {
     if (!hasSize) return
+    const tails = [tail0, tail1, tail2]
 
     // Null while the trails are away (before the first view, and while the map moves).
     let particles: Particle[] | null = null
@@ -95,7 +107,8 @@ export function VelocityOverlay({
     function takeTrailsAway(now: number) {
       particles = null
       changedAt = now
-      lines.set([])
+      for (const tail of tails) tail.set([])
+      heads.set([])
       opacity.set(0)
     }
 
@@ -134,9 +147,12 @@ export function VelocityOverlay({
           if (dt > 0) {
             const segments = advanceFrame(particles, field, view, sizeRef.current, dt, {
               pixelsPerSecondPerMetreSecond: PIXELS_PER_SECOND_PER_METRE_SECOND,
+              trailSeconds: WIND_TAIL_SECONDS,
+              minTrailPixels: WIND_MIN_TAIL_PX,
             })
-            // Skia's "lines" mode draws a line between each consecutive pair of points.
-            lines.set(segments.flat())
+            const comets = cometShapes(segments)
+            tails.forEach((tail, index) => tail.set(comets.tails[index]))
+            heads.set(comets.heads)
           }
           if (!fadeDone) {
             const progress = Math.min(1, (now - fadeStartedAt) / WIND_FADE_IN_MS)
@@ -150,18 +166,32 @@ export function VelocityOverlay({
     frame = requestAnimationFrame(tick)
 
     return () => cancelAnimationFrame(frame)
-  }, [field, hasSize, viewRef, lines, opacity, disc, particleMultiplier])
+  }, [field, hasSize, viewRef, tail0, tail1, tail2, heads, opacity, disc, particleMultiplier])
 
   if (!hasSize) return null
 
   return (
     <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {/* A group's opacity multiplies with the fade in on the line inside it. */}
+      {[tail0, tail1, tail2].map((points, index) => (
+        <Group key={index} opacity={COMET_TAIL_STEPS[index].opacity}>
+          <Points
+            points={points}
+            mode="lines"
+            color={color}
+            style="stroke"
+            strokeWidth={COMET_TAIL_STEPS[index].width * headWidth}
+            strokeCap="butt"
+            opacity={opacity}
+          />
+        </Group>
+      ))}
       <Points
-        points={lines}
-        mode="lines"
+        points={heads}
+        mode="points"
         color={color}
         style="stroke"
-        strokeWidth={strokeWidth}
+        strokeWidth={headWidth}
         strokeCap="round"
         opacity={opacity}
       />

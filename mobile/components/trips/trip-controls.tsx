@@ -4,7 +4,6 @@ import { useQueuedChanges } from "../../lib/network/queued-changes"
 import { TRIP_ACTION, type TripStatus, applyPendingTripChanges } from "../../lib/trips/pending-trip-changes"
 import { confirmTripAction, confirmTripExtend } from "../../lib/trips/trip-control-actions"
 import { Button } from "../ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "../ui/card"
 import { Row } from "../ui/layout"
 
 // M9d WP5: the leader's routine changes to a trip under way — pause, finish, one more day —
@@ -18,33 +17,26 @@ export function TripControls({ tripId, status }: { tripId: string; status: TripS
   if (current.state !== TRIP_STATE.HAPPENING) return null
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Trip under way</CardTitle>
-      </CardHeader>
-      <CardContent className="gap-3">
-        <Row className="flex-wrap gap-2">
-          {!current.isPaused && (
-            <>
-              <Button variant="outline" onPress={() => confirmTripAction(tripId, TRIP_ACTION.PAUSE)} testID="trip-pause">
-                Pause
-              </Button>
-              <Button variant="outline" onPress={() => confirmTripAction(tripId, TRIP_ACTION.FINISH)} testID="trip-finish">
-                Finish
-              </Button>
-            </>
-          )}
-          {current.dateTo && (
-            <Button
-              variant="outline"
-              onPress={() => confirmTripExtend(tripId, current.dateTo as string)}
-              testID="trip-extend"
-            >
-              Add a day
-            </Button>
-          )}
-        </Row>
-      </CardContent>
-    </Card>
+    <Row className="flex-wrap gap-2">
+      {!current.isPaused && (
+        <>
+          <Button variant="outline" onPress={() => confirmTripAction(tripId, TRIP_ACTION.PAUSE)} testID="trip-pause">
+            Pause
+          </Button>
+          <Button variant="outline" onPress={() => confirmTripAction(tripId, TRIP_ACTION.FINISH)} testID="trip-finish">
+            Finish
+          </Button>
+        </>
+      )}
+      {current.dateTo && (
+        <Button
+          variant="outline"
+          onPress={() => confirmTripExtend(tripId, current.dateTo as string)}
+          testID="trip-extend"
+        >
+          Add a day
+        </Button>
+      )}
+    </Row>
   )
 }

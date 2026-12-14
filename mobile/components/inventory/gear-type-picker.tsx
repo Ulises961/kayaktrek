@@ -24,6 +24,8 @@ interface GearTypePickerProps {
   disabled?: boolean
   /** Quiet text beside an item's name (the type's name, or "Set type") rather than a button. */
   inline?: boolean
+  /** What the inline control reads, in place of the chosen type's name or "Set type". */
+  inlineText?: string
   /** Names the control for a screen reader ("Gear type", "Change the type of Werner Camano"). */
   label: string
   testID?: string
@@ -60,6 +62,7 @@ export function GearTypePicker({
   shareableOnly = false,
   disabled = false,
   inline = false,
+  inlineText,
   label,
   testID,
 }: GearTypePickerProps) {
@@ -136,7 +139,7 @@ export function GearTypePicker({
           testID={testID}
         >
           <Text className="text-xs text-muted-foreground underline">
-            {chosen ? chosen.name : "Set type"}
+            {inlineText ?? chosen?.name ?? "Set type"}
           </Text>
         </Pressable>
       ) : (

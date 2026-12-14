@@ -7,11 +7,11 @@ import { formatTimeAgo } from "@shared/utils/date";
 import { WIND_SPEED_COLORS, windLegendLabels, windSpeedColor } from "@shared/weather/wind-scale";
 
 import type { VelocityField } from "@mobile/lib/weather/velocity";
-import { meanSpeed } from "@mobile/lib/weather/velocity-frame";
+import { meanSpeed } from "@shared/weather/velocity-frame";
 import { useHasCachedVelocity } from "@mobile/lib/weather/use-has-cached-velocity";
 import { useVelocityField } from "@mobile/lib/weather/use-velocity-field";
 
-import { MapVelocityOverlay, WIND_PARTICLE_MULTIPLIER, WIND_STROKE_WIDTH } from "../map-velocity-overlay";
+import { MapVelocityOverlay, WIND_PARTICLE_MULTIPLIER } from "../map-velocity-overlay";
 
 jest.mock("@mobile/lib/weather/use-velocity-field", () => ({
   useVelocityField: jest.fn(),
@@ -108,6 +108,7 @@ const baseProps = {
   viewRef: { current: null },
   size: { width: 400, height: 800 },
   offline: false,
+  bottomInset: 120,
 } as const;
 
 beforeEach(() => {
@@ -134,6 +135,13 @@ describe("MapVelocityOverlay: the layers control", () => {
     expect(queryByLabelText("Wind")).toBeNull();
     expect(queryByLabelText("Swell")).toBeNull();
     expect(queryByText(/forecast as of/i)).toBeNull();
+  });
+
+  // The map's compass has the top right corner, so this stacks above the locate button.
+  it("sits at the bottom left, clear of the locate and zoom buttons under it", async () => {
+    const { getByTestId } = await render(<MapVelocityOverlay {...baseProps} />);
+
+    expect(getByTestId("layers-control")).toHaveStyle({ left: 16, bottom: 264 });
   });
 
   it("opens to a panel with a switch for wind and one for swell, both off", async () => {
@@ -251,7 +259,6 @@ describe("MapVelocityOverlay: what is fetched and drawn", () => {
     // The colour is the shared scale's, for how strong the wind is.
     expect(mockProps.wind?.color).toBe(windSpeedColor(meanSpeed(field)));
     expect(mockProps.wind?.particleMultiplier).toBe(WIND_PARTICLE_MULTIPLIER);
-    expect(mockProps.wind?.strokeWidth).toBe(WIND_STROKE_WIDTH);
   });
 
   it("colours a stronger wind further along the scale, and a gale as the last colour", async () => {

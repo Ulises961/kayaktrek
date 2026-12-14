@@ -62,6 +62,7 @@ export function EditableCard({
   canEdit,
   editBlockedNote,
   children,
+  footer,
   form,
   saveLabel = "Save",
   onDelete,
@@ -81,6 +82,8 @@ export function EditableCard({
   editBlockedNote?: string
   /** What the card shows while it is read. */
   children: ReactNode
+  /** Actions on the thing the card is about, under its content. Shown only while it is read. */
+  footer?: ReactNode
   /** The fields, shown while it is edited. They call `useEditableSave`. None: nothing to save. */
   form?: ReactNode
   saveLabel?: string
@@ -202,6 +205,7 @@ export function EditableCard({
             {canEdit && editBlockedNote && (
               <Text className="text-xs text-muted-foreground">{editBlockedNote}</Text>
             )}
+            {footer}
           </>
         )}
       </CardContent>

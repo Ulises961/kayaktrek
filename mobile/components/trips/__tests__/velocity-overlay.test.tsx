@@ -1,16 +1,22 @@
 import { act, render } from "@testing-library/react-native";
 import type { RefObject } from "react";
 
-import type { MapViewState } from "@mobile/lib/map/project-lng-lat";
-import { VIEW_SETTLE_MS } from "@mobile/lib/map/view-change";
+import type { MapViewState } from "@shared/map/project-lng-lat";
+import { VIEW_SETTLE_MS } from "@shared/map/view-change";
 import type { VelocityField } from "@mobile/lib/weather/velocity";
 import {
   AREA_PADDING_PX,
+  COMET_TAIL_STEPS,
   particleCountFor,
   particleCountForForecast,
-} from "@mobile/lib/weather/velocity-frame";
+} from "@shared/weather/velocity-frame";
 
-import { VelocityOverlay, WIND_FADE_IN_MS, WIND_TRAIL_OPACITY } from "../velocity-overlay";
+import {
+  VelocityOverlay,
+  WIND_FADE_IN_MS,
+  WIND_HEAD_WIDTH,
+  WIND_TRAIL_OPACITY,
+} from "../velocity-overlay";
 
 // The density these tests ask the overlay for; what they expect is worked out from it with the
 // real density functions, not copied.
@@ -26,17 +32,22 @@ jest.mock("@shopify/react-native-skia", () => ({
     const { createElement } = jest.requireActual("react");
     return createElement("View", { testID: "velocity-canvas", ...props });
   },
-  // Recorded as a host element so a test can read the props it was drawn with.
-  Points: (props: object) => {
+  // Recorded as host elements so a test can read the props they were drawn with. The head dots
+  // are drawn as "points", the tail pieces as "lines".
+  Points: (props: { mode: string }) => {
     const { createElement } = jest.requireActual("react");
-    return createElement("View", { testID: "trails", ...props });
+    return createElement("View", { testID: props.mode === "points" ? "heads" : "tail", ...props });
+  },
+  Group: (props: object) => {
+    const { createElement } = jest.requireActual("react");
+    return createElement("View", { testID: "tail-step", ...props });
   },
 }));
 
 // Reanimated loads a native worklets module jest has no binding for. Only
 // useSharedValue is used, and only to hold what is handed to Skia. Every write is seen
 // by `mockSetPoints`; `mockSharedValues` has one setter per shared value in the order the
-// component creates them (trails, opacity), so a test can ask about one of them. Like the real hook, each value is created once and kept.
+// component creates them (the three tail steps, heads, opacity), so a test can ask about one of them. Like the real hook, each value is created once and kept.
 const mockSetPoints = jest.fn();
 const mockSharedValues: jest.Mock[] = [];
 jest.mock("react-native-reanimated", () => ({
@@ -52,8 +63,8 @@ jest.mock("react-native-reanimated", () => ({
   },
 }));
 
-// The trails written by the most recent frame that wrote any (the other shared values
-// are numbers).
+// The comet heads written by the most recent frame that wrote any: one point per comet. A
+// frame writes the tail steps first and the heads last, and the other shared value is a number.
 function lastTrails(): unknown[] | undefined {
   return mockSetPoints.mock.calls
     .map(([value]) => value)
@@ -141,9 +152,12 @@ describe("VelocityOverlay", () => {
     await nextFrame(); // the first frame only starts the clock
     await nextFrame();
 
-    const lastDrawn = lastTrails() ?? [];
-    expect(lastDrawn.length).toBeGreaterThan(0);
-    expect(lastDrawn.length % 2).toBe(0); // streaks are drawn as pairs of points
+    const heads = lastTrails() ?? [];
+    expect(heads.length).toBeGreaterThan(0);
+    // One line, so two points, in every step of the tail for every head.
+    for (const step of mockSharedValues.slice(0, COMET_TAIL_STEPS.length)) {
+      expect(step.mock.calls.at(-1)?.[0]).toHaveLength(heads.length * 2);
+    }
   });
 
   it("keeps the density the screen asks for when the field is far bigger than the screen", async () => {
@@ -168,7 +182,7 @@ describe("VelocityOverlay", () => {
       { width: size.width + 2 * AREA_PADDING_PX, height: size.height + 2 * AREA_PADDING_PX },
       MULTIPLIER,
     );
-    const trails = (lastTrails()?.length ?? 0) / 2;
+    const trails = lastTrails()?.length ?? 0;
     expect(trails).toBeGreaterThan(asked * 0.9);
     expect(trails).toBeLessThanOrEqual(asked);
   });
@@ -281,7 +295,7 @@ describe("VelocityOverlay", () => {
       await renderMoving(ref);
       await nextFrame();
       await nextFrame();
-      const before = (lastTrails()?.length ?? 0) / 2;
+      const before = lastTrails()?.length ?? 0;
 
       // Far out: the 5 km disc is now a small circle on the screen, and gets few particles.
       const zoomedOut: MapViewState = { ...flatView, zoom: 9 };
@@ -290,7 +304,7 @@ describe("VelocityOverlay", () => {
       await settleFrames(nextFrame, VIEW_SETTLE_MS * 2);
       await nextFrame();
       await nextFrame();
-      const after = (lastTrails()?.length ?? 0) / 2;
+      const after = lastTrails()?.length ?? 0;
 
       // What the density rule asks for at each zoom, from the real functions.
       const askedBefore = particleCountForForecast({ ...flatView, zoom: 12 }, size, disc, MULTIPLIER);
@@ -340,7 +354,7 @@ describe("VelocityOverlay", () => {
       await renderMoving(ref);
       await nextFrame();
       await nextFrame();
-      const opacity = mockSharedValues[1];
+      const opacity = mockSharedValues[COMET_TAIL_STEPS.length + 1];
 
       ref.current = { ...flatView, zoom: 11.6 };
       await nextFrame();
@@ -358,14 +372,26 @@ describe("VelocityOverlay", () => {
     });
   });
 
-  it("draws wind as long round-ended lines in the colour it is given", async () => {
+  it("draws each particle as a comet: a round head and a tail that thins and fades behind it", async () => {
     controlFrames();
-    const { getByTestId } = await render(
+    const { getByTestId, getAllByTestId } = await render(
       <VelocityOverlay field={field} viewRef={viewRef(flatView)} size={size} color="rgb(40, 170, 180)" />,
     );
 
-    expect(getByTestId("trails").props.strokeCap).toBe("round");
-    expect(getByTestId("trails").props.color).toBe("rgb(40, 170, 180)");
+    const head = getByTestId("heads").props;
+    expect(head.strokeCap).toBe("round");
+    expect(head.strokeWidth).toBe(WIND_HEAD_WIDTH);
+    expect(head.color).toBe("rgb(40, 170, 180)");
+
+    const tails = getAllByTestId("tail").map((tail) => tail.props);
+    expect(tails.map((tail) => tail.strokeWidth)).toEqual(
+      COMET_TAIL_STEPS.map((step) => step.width * WIND_HEAD_WIDTH),
+    );
+    for (const tail of tails) expect(tail.color).toBe("rgb(40, 170, 180)");
+    // Each step's own strength sits on a group around it, on top of the fade in.
+    expect(getAllByTestId("tail-step").map((group) => group.props.opacity)).toEqual(
+      COMET_TAIL_STEPS.map((step) => step.opacity),
+    );
   });
 
   it("stops drawing when it is unmounted", async () => {

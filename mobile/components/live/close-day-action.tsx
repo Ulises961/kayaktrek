@@ -4,7 +4,6 @@ import { Alert } from "react-native"
 import { formatDayDate } from "@shared/utils/date"
 
 import { Button } from "@mobile/components/ui/button"
-import { Card, CardContent } from "@mobile/components/ui/card"
 import { Stack } from "@mobile/components/ui/layout"
 import { SectionLabel } from "@mobile/components/ui/section-label"
 import { Text } from "@mobile/components/ui/text"
@@ -15,7 +14,7 @@ type Outcome = { kind: "closed" | "refused"; text: string }
 // The leader's close-day action (M8 on web): turns the day's shared positions into an expedition log
 // for every crew member. Needs the server, so it is not queued; a refusal shows the server's own
 // reason (the trip is not under way, or has no itinerary day for today).
-export function CloseDayCard({ tripId }: { tripId: string }) {
+export function CloseDayAction({ tripId }: { tripId: string }) {
   const [pending, setPending] = useState(false)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
 
@@ -44,18 +43,14 @@ export function CloseDayCard({ tripId }: { tripId: string }) {
   }
 
   return (
-    <Card>
-      <CardContent className="gap-3">
-        <Stack className="gap-1">
-          <SectionLabel>End of day</SectionLabel>
-          {outcome && (
-            <Text className={outcome.kind === "refused" ? "text-sm text-destructive" : "text-base"}>{outcome.text}</Text>
-          )}
-        </Stack>
-        <Button variant="live" disabled={pending} onPress={confirm}>
-          Close day
-        </Button>
-      </CardContent>
-    </Card>
+    <Stack className="gap-2">
+      <SectionLabel>End of day</SectionLabel>
+      {outcome && (
+        <Text className={outcome.kind === "refused" ? "text-sm text-destructive" : "text-base"}>{outcome.text}</Text>
+      )}
+      <Button variant="live" disabled={pending} onPress={confirm}>
+        Close day
+      </Button>
+    </Stack>
   )
 }

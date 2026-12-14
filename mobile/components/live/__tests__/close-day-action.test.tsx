@@ -5,7 +5,7 @@ import { formatDayDate } from "@shared/utils/date"
 
 import { closeDay } from "@mobile/lib/live/actions"
 
-import { CloseDayCard } from "../close-day-card"
+import { CloseDayAction } from "../close-day-action"
 
 jest.mock("@mobile/lib/live/actions", () => ({ closeDay: jest.fn() }))
 
@@ -24,9 +24,9 @@ beforeEach(() => {
   jest.spyOn(Alert, "alert").mockImplementation(() => {})
 })
 
-describe("CloseDayCard", () => {
+describe("CloseDayAction", () => {
   it("asks first, and closes nothing until the leader confirms", async () => {
-    await render(<CloseDayCard tripId="trip-1" />)
+    await render(<CloseDayAction tripId="trip-1" />)
 
     await fireEvent.press(screen.getByText("Close day"))
 
@@ -35,7 +35,7 @@ describe("CloseDayCard", () => {
   })
 
   it("does nothing when the leader cancels", async () => {
-    await render(<CloseDayCard tripId="trip-1" />)
+    await render(<CloseDayAction tripId="trip-1" />)
     await fireEvent.press(screen.getByText("Close day"))
 
     await act(async () => {
@@ -48,7 +48,7 @@ describe("CloseDayCard", () => {
 
   it("closes the trip's day on confirming, and says which day and that the logs are on their way", async () => {
     mockedCloseDay.mockResolvedValue({ date: "2026-11-06" })
-    await render(<CloseDayCard tripId="trip-1" />)
+    await render(<CloseDayAction tripId="trip-1" />)
     await fireEvent.press(screen.getByText("Close day"))
 
     await act(async () => {
@@ -61,7 +61,7 @@ describe("CloseDayCard", () => {
 
   it("shows the server's reason when it refuses, instead of claiming a day closed", async () => {
     mockedCloseDay.mockRejectedValue(new Error("There's no itinerary day scheduled for that date."))
-    await render(<CloseDayCard tripId="trip-1" />)
+    await render(<CloseDayAction tripId="trip-1" />)
     await fireEvent.press(screen.getByText("Close day"))
 
     await act(async () => {
@@ -74,7 +74,7 @@ describe("CloseDayCard", () => {
 
   it("replaces an earlier answer with the next one, so a retry does not leave an old reason on screen", async () => {
     mockedCloseDay.mockRejectedValueOnce(new Error("Could not reach the server.")).mockResolvedValueOnce({ date: "2026-11-06" })
-    await render(<CloseDayCard tripId="trip-1" />)
+    await render(<CloseDayAction tripId="trip-1" />)
 
     await fireEvent.press(screen.getByText("Close day"))
     await act(async () => {

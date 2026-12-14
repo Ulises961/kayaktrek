@@ -209,6 +209,49 @@ def add_requirement(id: str) -> ResponseReturnValue:
         abort(HTTPStatus.BAD_REQUEST, description=str(e))
 
 
+@inventory_api.route("/<string:id>/requirements/<string:req_id>", methods=["PATCH"])
+@JWTService.authenticate_restful
+@require_owner('inventory')
+def type_requirement(id: str, req_id: str) -> ResponseReturnValue:
+    """
+    PATCH /api/inventory/<id>/requirements/<req_id> — Give an untyped requirement its gear type.
+    ---
+    patch:
+      summary: Set the gear type of an untyped requirement
+      description: >
+        Any crew member may fill in a missing type, which also sets the requirement's category.
+        A type that is already set cannot be changed here.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [gearTypeId]
+              properties:
+                gearTypeId:
+                  type: string
+                  format: uuid
+      responses:
+        200:
+          description: The requirement, now typed
+          content:
+            application/json:
+              schema: TripRequirementSchema
+        400:
+          description: The requirement is already typed, or the type is unknown or personal
+        403:
+          description: Caller is not on the trip
+        404:
+          description: Requirement not found
+    """
+    try:
+        gear_type_id = (request.get_json(silent=True) or {}).get("gearTypeId")
+        req = InventoryService.type_requirement(id, req_id, gear_type_id)
+        return jsonify(TripRequirementSchema().dump(req)), HTTPStatus.OK
+    except ValueError as e:
+        abort(HTTPStatus.BAD_REQUEST, description=str(e))
+
+
 @inventory_api.route("/<string:id>/requirements/<string:req_id>", methods=["DELETE"])
 @JWTService.authenticate_restful
 @require_owner('inventory')

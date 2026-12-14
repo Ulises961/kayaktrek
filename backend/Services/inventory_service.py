@@ -209,6 +209,27 @@ class InventoryService:
         return req
 
     @staticmethod
+    def type_requirement(inventory_id: str, req_id: str, gear_type_id: object) -> TripRequirement:
+        """Say what an untyped requirement needs, so only that kind of gear is offered for it.
+
+        Open to the whole crew, since it only fills a gap: a type already set stays, and changing
+        it is the proposer removing the requirement and adding it again.
+        """
+        inventory = InventoryService.get_inventory_by_id(inventory_id)
+        InventoryService._get_trip_member(inventory)
+        req = InventoryService._get_requirement(inventory_id, req_id)
+        if req.gear_type_id is not None:
+            raise ValueError(f"{req.name} already has a gear type")
+        gear_type = GearTypeService.get_for_requirement(gear_type_id)
+        req.gear_type_id = gear_type.id
+        if gear_type.category is not None:
+            req.category = gear_type.category.slug
+        db.session.commit()
+        db.session.refresh(req)
+        logger.info("requirement_typed", extra={"requirement_id": req_id, "gear_type_id": str(gear_type.id)})
+        return req
+
+    @staticmethod
     def remove_requirement(inventory_id: str, req_id: str) -> None:
         """Authorship-scoped: you may remove a requirement only if you proposed it.
 

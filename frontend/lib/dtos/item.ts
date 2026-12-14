@@ -8,6 +8,10 @@ import { ItemCategorySchema } from "./item-category"
 // `categoryId` instead — see lib/inventory/actions.ts.
 export const ItemStatusSchema = z.enum(["suggested", "owned"])
 export type ItemStatus = z.infer<typeof ItemStatusSchema>
+export const ITEM_STATUS = {
+  SUGGESTED: "suggested",
+  OWNED: "owned",
+} as const satisfies Record<string, ItemStatus>
 
 export const ItemSchema = z.object({
   id: z.uuidv7().optional(),

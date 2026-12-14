@@ -1,3 +1,4 @@
+import { ITEM_STATUS } from "@shared/dtos/item"
 import { fireEvent, render, waitFor } from "@testing-library/react-native"
 
 import { WithCachedSurfaces } from "../test-utils/cached-surfaces"
@@ -6,11 +7,11 @@ import { Alert } from "react-native"
 import GearScreen from "../app/(app)/(drawer)/(gear)/gear/index"
 import { loadGearCache, saveGearCache } from "../lib/db/gear-cache"
 import {
-  createItem,
   deleteItem,
   getGearTypes,
   getItemCategories,
   getMyItems,
+  markItemOwned,
   setDefaultPack,
   setItemGearType,
 } from "../lib/inventory/actions"
@@ -22,6 +23,7 @@ jest.mock("../lib/inventory/actions", () => ({
   getGearTypes: jest.fn(),
   createGearType: jest.fn(),
   setItemGearType: jest.fn(),
+  markItemOwned: jest.fn(),
   createItem: jest.fn(),
   setDefaultPack: jest.fn(),
   deleteItem: jest.fn(),
@@ -40,8 +42,8 @@ const mockGetItems = getMyItems as jest.Mock
 const mockGetCategories = getItemCategories as jest.Mock
 const mockGetGearTypes = getGearTypes as jest.Mock
 const mockSetGearType = setItemGearType as jest.Mock
-const mockCreate = createItem as jest.Mock
 const mockSetDefault = setDefaultPack as jest.Mock
+const mockMarkOwned = markItemOwned as jest.Mock
 const mockDelete = deleteItem as jest.Mock
 const mockLoadGearCache = loadGearCache as jest.Mock
 const mockSaveGearCache = saveGearCache as jest.Mock
@@ -212,74 +214,28 @@ describe("GearScreen", () => {
     })
   })
 
+  // The form itself is its own screen (M45), tested in new-gear-screen.test.tsx.
   describe("adding gear", () => {
-    it("creates an item with the chosen category", async () => {
-      mockCreate.mockResolvedValue(undefined)
+    it("offers Add gear in the header while online", async () => {
+      const { findByTestId } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
 
-      const { findByTestId, getByTestId } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
-      await fireEvent.press(await findByTestId("gear-add-open"))
-      await fireEvent.changeText(getByTestId("gear-name"), "Drysuit")
-      // By testID, not text: a category name is both a chip here and a section
-      // heading in the list below, so a by-text query matches two nodes.
-      await fireEvent.press(getByTestId(`gear-category-${TENT.category.slug}`))
-      await fireEvent.press(getByTestId("gear-add-submit"))
-
-      await waitFor(() =>
-        expect(mockCreate).toHaveBeenCalledWith(
-          expect.objectContaining({ name: "Drysuit", categoryId: TENT.category.id }),
-        ),
-      )
+      expect(await findByTestId("gear-add-open")).not.toBeDisabled()
     })
 
-    it("will not create gear with no name", async () => {
-      const { findByTestId, getByTestId } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
-      await fireEvent.press(await findByTestId("gear-add-open"))
-      await fireEvent.changeText(getByTestId("gear-name"), "   ")
-      await fireEvent.press(getByTestId("gear-add-submit"))
+    it("puts a category's gear on one card, a hairline between items", async () => {
+      mockGetItems.mockResolvedValue([PADDLE, { ...PADDLE, id: "paddle-2", name: "Spare paddle" }])
 
-      expect(mockCreate).not.toHaveBeenCalled()
-    })
+      const { findByText, getAllByTestId } = await render(<GearScreen />, {
+        wrapper: WithCachedSurfaces,
+      })
+      await findByText("Spare paddle")
 
-    it("reloads the closet so the new item appears without a manual refresh", async () => {
-      mockCreate.mockResolvedValue(undefined)
-
-      const { findByTestId, getByTestId } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
-      await waitFor(() => expect(mockGetItems).toHaveBeenCalledTimes(1))
-
-      await fireEvent.press(await findByTestId("gear-add-open"))
-      await fireEvent.changeText(getByTestId("gear-name"), "Drysuit")
-      await fireEvent.press(getByTestId("gear-add-submit"))
-
-      await waitFor(() => expect(mockGetItems).toHaveBeenCalledTimes(2))
+      expect(getAllByTestId("list-group-separator")).toHaveLength(1)
     })
   })
 
   // M44: what a piece of gear is decides which requirement it can cover.
   describe("gear types", () => {
-    it("adds gear of a chosen type, leaving its category to the type", async () => {
-      mockCreate.mockResolvedValue(undefined)
-
-      const { findByTestId, getByTestId, getByLabelText, getByText, queryByTestId } = await render(
-        <GearScreen />,
-        { wrapper: WithCachedSurfaces },
-      )
-      await fireEvent.press(await findByTestId("gear-add-open"))
-      await fireEvent.changeText(getByTestId("gear-name"), "Kokatat drysuit")
-      await fireEvent.press(getByLabelText("Gear type"))
-      // Personal gear is on offer here: My kit is where it goes.
-      await fireEvent.press(getByText(DRYSUIT_TYPE.name))
-      expect(queryByTestId(`gear-category-${TENT.category.slug}`)).toBeNull()
-      await fireEvent.press(getByTestId("gear-add-submit"))
-
-      await waitFor(() =>
-        expect(mockCreate).toHaveBeenCalledWith({
-          name: "Kokatat drysuit",
-          categoryId: null,
-          gearTypeId: DRYSUIT_TYPE.id,
-        }),
-      )
-    })
-
     it("names the type beside a name that does not say it, and changes it", async () => {
       mockSetGearType.mockResolvedValue(undefined)
       const { findByLabelText, getByText } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
@@ -294,15 +250,21 @@ describe("GearScreen", () => {
       await waitFor(() => expect(mockGetItems).toHaveBeenCalledTimes(2))
     })
 
-    it("shows nothing about the type when the name already says it", async () => {
+    it("offers to change the type without repeating one the name already says", async () => {
       mockGetItems.mockResolvedValue([{ ...PADDLE, name: "Spare paddle" }])
-      const { findByText, queryByLabelText, queryByText } = await render(<GearScreen />, {
+      mockSetGearType.mockResolvedValue(undefined)
+      const { findByLabelText, getByText, queryByText } = await render(<GearScreen />, {
         wrapper: WithCachedSurfaces,
       })
 
-      await findByText("Spare paddle")
-      expect(queryByLabelText("Change the type of Spare paddle")).toBeNull()
+      const change = await findByLabelText("Change the type of Spare paddle")
+      expect(change).toHaveTextContent("Change type")
       expect(queryByText(PADDLE_TYPE.name)).toBeNull()
+
+      await fireEvent.press(change)
+      await fireEvent.press(getByText("No type"))
+
+      await waitFor(() => expect(mockSetGearType).toHaveBeenCalledWith(PADDLE.id, null))
     })
 
     it("asks an untyped item to be typed, and shows the server's refusal", async () => {
@@ -329,6 +291,49 @@ describe("GearScreen", () => {
     })
   })
 
+  // Only owned gear can cover a requirement or go on a kit.
+  describe("owning an item", () => {
+    const UNOWNED = { ...TENT, status: null }
+
+    it("marks an item the paddler has", async () => {
+      mockGetItems.mockResolvedValue([UNOWNED])
+      mockMarkOwned.mockResolvedValue(undefined)
+      const { findByText } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
+
+      await fireEvent.press(await findByText("I have this"))
+
+      await waitFor(() => expect(mockMarkOwned).toHaveBeenCalledWith(TENT.id))
+      await waitFor(() => expect(mockGetItems).toHaveBeenCalledTimes(2))
+    })
+
+    it("asks nothing about an item already owned", async () => {
+      mockGetItems.mockResolvedValue([{ ...TENT, status: ITEM_STATUS.OWNED }])
+      const { findByText, queryByText } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
+
+      await findByText(TENT.name)
+      expect(queryByText("I have this")).toBeNull()
+    })
+
+    it("says why when it cannot be saved", async () => {
+      mockGetItems.mockResolvedValue([UNOWNED])
+      mockMarkOwned.mockRejectedValue(new Error("Could not reach the server."))
+      const { findByText } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
+
+      await fireEvent.press(await findByText("I have this"))
+
+      expect(await findByText("Could not reach the server.")).toBeTruthy()
+    })
+
+    it("cannot be marked offline", async () => {
+      mockUseIsOffline.mockReturnValue(true)
+      mockGetItems.mockResolvedValue([UNOWNED])
+      const { findByText, getByText } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
+      await findByText(TENT.name)
+
+      expect(getByText("I have this")).toBeDisabled()
+    })
+  })
+
   describe("default pack", () => {
     it("toggles an item onto future trips", async () => {
       mockSetDefault.mockResolvedValue(undefined)
@@ -346,6 +351,16 @@ describe("GearScreen", () => {
       await fireEvent.press(await findByTestId(`default-pack-${PADDLE.id}`))
 
       await waitFor(() => expect(mockSetDefault).toHaveBeenCalledWith(PADDLE.id, false))
+    })
+
+    it("says why the flag could not be changed", async () => {
+      mockSetDefault.mockRejectedValue(new Error("That item is no longer yours."))
+
+      const { findByTestId, findByText } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
+      await fireEvent.press(await findByTestId(`default-pack-${TENT.id}`))
+
+      expect(await findByText("That item is no longer yours.")).toBeTruthy()
+      expect(await findByTestId(`default-pack-${TENT.id}`)).not.toBeDisabled()
     })
   })
 
@@ -446,27 +461,12 @@ describe("GearScreen — offline", () => {
   it("disables mutations when the device drops offline after a live load", async () => {
     mockUseIsOffline.mockReturnValue(true)
 
-    const { findByText, getByTestId, queryByTestId } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
+    const { findByText, getByTestId } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
     await findByText("Werner Camano")
 
     expect(getByTestId("gear-add-open")).toBeDisabled()
     expect(getByTestId(`delete-${PADDLE.id}`)).toBeDisabled()
     expect(getByTestId(`default-pack-${PADDLE.id}`)).toBeDisabled()
-
-    await fireEvent.press(getByTestId("gear-add-open"))
-    expect(queryByTestId("gear-name")).toBeNull()
-  })
-
-  it("does not open the add form while offline", async () => {
-    mockGetItems.mockRejectedValue(new Error("Could not reach the server."))
-    mockLoadGearCache.mockResolvedValue(CACHED)
-
-    const { findByText, getByTestId, queryByTestId } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
-    await findByText("Werner Camano")
-
-    await fireEvent.press(getByTestId("gear-add-open"))
-
-    expect(queryByTestId("gear-name")).toBeNull()
   })
 
   it("still surfaces the error when nothing was ever cached", async () => {

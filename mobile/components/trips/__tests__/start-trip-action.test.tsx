@@ -4,7 +4,7 @@ import { Alert } from "react-native"
 import { TRIP_STATE } from "@shared/dtos/trip"
 
 import { startTrip } from "../../../lib/trips/actions"
-import { StartTripCard } from "../start-trip-card"
+import { StartTripAction } from "../start-trip-action"
 
 jest.mock("../../../lib/trips/actions", () => ({ startTrip: jest.fn() }))
 
@@ -28,10 +28,10 @@ beforeEach(() => {
   jest.spyOn(Alert, "alert").mockImplementation(() => {})
 })
 
-describe("StartTripCard", () => {
+describe("StartTripAction", () => {
   it("asks before it starts, and starts nothing if the paddler cancels", async () => {
     const { getByTestId } = await render(
-      <StartTripCard tripId="trip-1" state={TRIP_STATE.BUILDING} onStarted={jest.fn()} />,
+      <StartTripAction tripId="trip-1" state={TRIP_STATE.BUILDING} onStarted={jest.fn()} />,
     )
 
     await fireEvent.press(getByTestId("trip-start"))
@@ -43,7 +43,7 @@ describe("StartTripCard", () => {
   it("starts the trip on confirm and tells its screen to reload", async () => {
     const onStarted = jest.fn()
     const { getByTestId } = await render(
-      <StartTripCard tripId="trip-1" state={TRIP_STATE.BUILDING} onStarted={onStarted} />,
+      <StartTripAction tripId="trip-1" state={TRIP_STATE.BUILDING} onStarted={onStarted} />,
     )
 
     await fireEvent.press(getByTestId("trip-start"))
@@ -53,11 +53,26 @@ describe("StartTripCard", () => {
     expect(mockStartTrip).toHaveBeenCalledWith("trip-1")
   })
 
+  it("cannot be pressed again while the start is on its way", async () => {
+    let finish: () => void = () => {}
+    mockStartTrip.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)))
+    const { getByTestId, getByText } = await render(
+      <StartTripAction tripId="trip-1" state={TRIP_STATE.BUILDING} onStarted={jest.fn()} />,
+    )
+
+    await fireEvent.press(getByTestId("trip-start"))
+    await confirm("Start")
+
+    expect(getByText("Starting…")).toBeTruthy()
+    expect(getByTestId("trip-start")).toBeDisabled()
+    await act(async () => finish())
+  })
+
   it("shows the server's reason when the start is refused, and does not report it started", async () => {
     mockStartTrip.mockRejectedValue(new Error("Could not reach the server."))
     const onStarted = jest.fn()
     const { getByTestId, findByTestId } = await render(
-      <StartTripCard tripId="trip-1" state={TRIP_STATE.BUILDING} onStarted={onStarted} />,
+      <StartTripAction tripId="trip-1" state={TRIP_STATE.BUILDING} onStarted={onStarted} />,
     )
 
     await fireEvent.press(getByTestId("trip-start"))
@@ -68,7 +83,7 @@ describe("StartTripCard", () => {
   })
 
   it.each([TRIP_STATE.HAPPENING, TRIP_STATE.PAST, null])("is not offered when the trip is %s", async (state) => {
-    const { queryByTestId } = await render(<StartTripCard tripId="trip-1" state={state} onStarted={jest.fn()} />)
+    const { queryByTestId } = await render(<StartTripAction tripId="trip-1" state={state} onStarted={jest.fn()} />)
 
     expect(queryByTestId("trip-start")).toBeNull()
   })

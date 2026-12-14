@@ -4,27 +4,29 @@ import { Pressable, StyleSheet, View } from "react-native"
 
 import type { Day } from "@shared/dtos/day"
 import { discCell } from "@shared/landing/ambient-wind"
-import { lightTokens } from "@shared/tokens"
+import { palette } from "@shared/tokens"
 import { formatTimeAgo } from "@shared/utils/date"
 import { windSpeedColor } from "@shared/weather/wind-scale"
 
-import type { MapViewState } from "../../lib/map/project-lng-lat"
-import { maskFieldToDisc } from "../../lib/weather/forecast-cell"
+import type { MapViewState } from "@shared/map/project-lng-lat"
+import { maskFieldToDisc } from "@shared/weather/forecast-cell"
 import { useHasCachedVelocity } from "../../lib/weather/use-has-cached-velocity"
 import { useVelocityField, type VelocityKind } from "../../lib/weather/use-velocity-field"
-import { meanSpeed } from "../../lib/weather/velocity-frame"
+import { meanSpeed } from "@shared/weather/velocity-frame"
 import { Text } from "../ui/text"
 import { ForecastRing } from "./forecast-ring"
 import { SwellOverlay } from "./swell-overlay"
 import { VelocityOverlay } from "./velocity-overlay"
 import { WindGradient, WindLegend } from "./wind-legend"
 
-// Wind's look: web's planner values (map-core.tsx WIND_OPTIONS: 2.5 px lines), with the density
-// a little above web's 0.0016, where a phone's small screen read as sparse. It was 0.0026, but on a
-// release build on the Mi 8 about a quarter of frames ran late with the layers on, so it was cut by
-// roughly 30% to give the JavaScript thread less to move each frame.
+// Wind's density, a little above web's 0.0016 (map-core.tsx WIND_OPTIONS), where a phone's small
+// screen read as sparse. It was 0.0026, but on a release build on the Mi 8 about a quarter of
+// frames ran late with the layers on, so it was cut by roughly 30% to give the JavaScript thread
+// less to move each frame.
 export const WIND_PARTICLE_MULTIPLIER = 0.0018
-export const WIND_STROKE_WIDTH = 2.5
+
+// The zoom and locate controls under this one, plus the gaps between them.
+const ABOVE_LOCATE = 144
 
 function hourLabel(hour: number): string {
   return `${String(hour).padStart(2, "0")}:00`
@@ -74,7 +76,8 @@ function LayerSwitch({
 }
 
 // M35: the wind/swell layers, behind a layers control as on web (layers-control.tsx): one
-// button, a panel of switches, nothing else on the map. Wind and swell are independent
+// button, a panel of switches, nothing else on the map. The button stacks with the map's other
+// controls at the bottom left (the compass has the top right), and the panel opens beside it. Wind and swell are independent
 // and can both be on. While they show, the panel carries the same "forecast as of" age
 // the weather panel does — a moving field reads as live, and must not — and says the flow
 // is one reading, not a map of varying wind.
@@ -96,6 +99,7 @@ export function MapVelocityOverlay({
   viewRef,
   size,
   offline,
+  bottomInset,
 }: {
   day: Day | null
   /** The selected day's route points as [latitude, longitude], which the forecast disc is built from. */
@@ -108,6 +112,8 @@ export function MapVelocityOverlay({
   viewRef: RefObject<MapViewState | null>
   size: { width: number; height: number }
   offline: boolean
+  /** The same inset the zoom control gets. */
+  bottomInset: number
 }) {
   const [open, setOpen] = useState(false)
   const dayId = day?.id ?? null
@@ -164,22 +170,27 @@ export function MapVelocityOverlay({
           size={size}
           color={windSpeedColor(meanSpeed(wind.field ?? windField))}
           particleMultiplier={WIND_PARTICLE_MULTIPLIER}
-          strokeWidth={WIND_STROKE_WIDTH}
           disc={disc}
         />
       )}
       {/* Swell is not particles: one dash per data point, fading in place. */}
       {swellDrawn && swellField && <SwellOverlay field={swellField} viewRef={viewRef} size={size} />}
 
-      <View pointerEvents="box-none" className="absolute right-3 top-3 items-end gap-1">
+      <View
+        testID="layers-control"
+        pointerEvents="box-none"
+        className="absolute flex-row items-end gap-2"
+        style={{ left: 16, bottom: bottomInset + ABOVE_LOCATE }}
+      >
         <Pressable
           onPress={() => setOpen((wasOpen) => !wasOpen)}
           accessibilityRole="button"
           accessibilityLabel="Map overlays"
           accessibilityState={{ expanded: open }}
-          className={`rounded-md bg-card/90 p-2 ${open ? "border border-primary/50" : "border border-border/40"}`}
+          className={`h-10 w-10 items-center justify-center rounded-md border bg-card ${open ? "border-primary" : "border-border"}`}
+          style={{ elevation: 2, shadowColor: "#000", shadowOpacity: 0.15, shadowRadius: 3 }}
         >
-          <Layers size={16} color={lightTokens.foreground} />
+          <Layers size={18} color={palette.ocean700} />
         </Pressable>
 
         {open && (

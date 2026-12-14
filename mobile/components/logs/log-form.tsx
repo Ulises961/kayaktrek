@@ -1,13 +1,13 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 
 import type { Log, LogFields } from "@shared/dtos/log"
 import { formatDistanceForInput } from "@shared/itinerary/distance"
 
-import { Button } from "../ui/button"
+import { useEditableSave } from "../ui/editable-card"
+import { FormScreen } from "../ui/form-screen"
 import { Input } from "../ui/input"
 import { Label } from "../ui/label"
 import { Stack } from "../ui/layout"
-import { Text } from "../ui/text"
 
 type LogFormInitial = Partial<Pick<Log, "date" | "hours" | "avgSea" | "distance" | "notes">>
 
@@ -48,31 +48,81 @@ function toLogFields(values: LogFormValues): LogFields {
   }
 }
 
-// No trip picker — a log created here is standalone (non-endorsable) until a
-// future WP wires this form into a trip context. `tripId` is deliberately left
-// untouched by this form (create/update payloads never send it), matching
-// LogFieldsSchema not needing one for a manual entry (the M9i plan WP1).
-export function LogForm({
-  initial,
-  submitLabel,
-  submitting,
-  error,
-  onSubmit,
-}: {
-  initial?: LogFormInitial
-  submitLabel: string
-  submitting: boolean
-  error: string | null
-  onSubmit: (fields: LogFields) => void
-}) {
+function useLogValues(initial?: LogFormInitial) {
   const [values, setValues] = useState<LogFormValues>(() => toFormValues(initial))
 
   function set<K extends keyof LogFormValues>(key: K, value: LogFormValues[K]) {
     setValues((prev) => ({ ...prev, [key]: value }))
   }
 
+  return { values, set }
+}
+
+// No trip picker — a log created here is standalone (non-endorsable) until a
+// future WP wires this form into a trip context. `tripId` is deliberately left
+// untouched by this form (create/update payloads never send it), matching
+// LogFieldsSchema not needing one for a manual entry (the M9i plan WP1).
+//
+// A new log's form is its whole screen (M45): the fields scroll on a card and the submit is
+// pinned at the foot. `before` renders above the card (the screen's header).
+export function LogForm({
+  submitLabel,
+  submitting,
+  error,
+  onSubmit,
+  before,
+}: {
+  submitLabel: string
+  submitting: boolean
+  error: string | null
+  onSubmit: (fields: LogFields) => void
+  before?: ReactNode
+}) {
+  const { values, set } = useLogValues()
+
+  // Structure, not CTA, even when creating: the New log that opened this form was the CTA,
+  // as on web, where the dialog's own Create button is the default variant.
+  return (
+    <FormScreen
+      submitLabel={submitLabel}
+      submittingLabel="Saving…"
+      submitting={submitting}
+      onSubmit={() => onSubmit(toLogFields(values))}
+      error={error}
+      submitTestID="log-form-submit"
+      before={before}
+    >
+      <LogFieldInputs values={values} set={set} />
+    </FormScreen>
+  )
+}
+
+/** A saved log's fields, for the card that edits it in place: its Save sends `onSave` what they hold. */
+export function LogEditFields({
+  initial,
+  onSave,
+}: {
+  initial: LogFormInitial
+  onSave: (fields: LogFields) => Promise<void>
+}) {
+  const { values, set } = useLogValues(initial)
+  useEditableSave(() => onSave(toLogFields(values)))
   return (
     <Stack className="gap-4">
+      <LogFieldInputs values={values} set={set} />
+    </Stack>
+  )
+}
+
+function LogFieldInputs({
+  values,
+  set,
+}: {
+  values: LogFormValues
+  set: <K extends keyof LogFormValues>(key: K, value: LogFormValues[K]) => void
+}) {
+  return (
+    <>
       <Stack className="gap-1.5">
         <Label>Date</Label>
         <Input
@@ -120,12 +170,6 @@ export function LogForm({
           className="h-24 py-2"
         />
       </Stack>
-      {error && <Text className="text-sm text-destructive">{error}</Text>}
-      {/* Structure, not CTA, even when creating: the "+ New" that opened this form was the
-          CTA, as on web, where the dialog's own Create button is the default variant. */}
-      <Button disabled={submitting} onPress={() => onSubmit(toLogFields(values))}>
-        {submitting ? "Saving…" : submitLabel}
-      </Button>
-    </Stack>
+    </>
   )
 }

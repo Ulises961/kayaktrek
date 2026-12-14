@@ -1,5 +1,6 @@
 import { Stack as RouterStack } from "expo-router"
 import { DrawerToggleButton } from "expo-router/drawer"
+import { SearchXIcon, ShieldBanIcon } from "lucide-react-native"
 import { useCallback, useEffect, useState } from "react"
 import { Alert, ScrollView } from "react-native"
 
@@ -42,7 +43,9 @@ const header = (
   />
 )
 
-type Tab = "search" | "buddies" | "blocked"
+// Two tabs (M45): the buddies, with the search bar on top for finding new ones, and the
+// blocklist on its own. A search tab of its own was a whole screen for a single input.
+type Tab = "buddies" | "blocked"
 
 // A connection has no notion of "which side is me" on its own — the caller's own
 // user id (from the session, not the connection row) decides both the counterparty
@@ -57,7 +60,7 @@ function counterpartyOf(connection: Connection, userId: string | null): Connecti
 }
 
 export default function PaddlersScreen() {
-  const [tab, setTab] = useState<Tab>("search")
+  const [tab, setTab] = useState<Tab>("buddies")
   const [userId, setUserId] = useState<string | null>(null)
 
   const [query, setQuery] = useState("")
@@ -95,9 +98,21 @@ export default function PaddlersScreen() {
   const blocksError = blocksCache.error
   const blocksOffline = blocksCache.isOffline
 
+  const reloadConnections = connectionsCache.reload
   useEffect(() => {
     void getSession().then((session) => setUserId(session?.userId ?? null))
-  }, [])
+    // Buddies is the tab the screen opens on.
+    void reloadConnections()
+  }, [reloadConnections])
+
+  // An emptied search bar goes back to the buddies.
+  function changeQuery(next: string) {
+    setQuery(next)
+    if (!next.trim()) {
+      setResults(null)
+      setSearchError(null)
+    }
+  }
 
   const runSearch = useCallback(async () => {
     setSearchError(null)
@@ -232,9 +247,6 @@ export default function PaddlersScreen() {
     <Screen edges={["bottom"]}>
       {header}
       <Row className="gap-2 px-4 pt-3">
-        <Chip active={tab === "search"} onPress={() => selectTab("search")}>
-          Search
-        </Chip>
         <Chip active={tab === "buddies"} onPress={() => selectTab("buddies")}>
           Buddies
         </Chip>
@@ -243,15 +255,23 @@ export default function PaddlersScreen() {
         </Chip>
       </Row>
 
-      {tab === "search" && (
-        <Stack className="flex-1 gap-3 p-4">
+      {tab === "buddies" && (
+        <Stack className="px-4 pt-3">
           <Input
             placeholder="Search paddlers"
             value={query}
-            onChangeText={setQuery}
+            onChangeText={changeQuery}
             onSubmitEditing={() => void runSearch()}
             autoCapitalize="none"
+            returnKeyType="search"
           />
+        </Stack>
+      )}
+
+      {/* While a search is on screen its results take the list's place; emptying the bar
+          brings the buddies back. */}
+      {tab === "buddies" && (results !== null || searchError) && (
+        <ScrollView contentContainerClassName="gap-3 p-4" keyboardShouldPersistTaps="handled">
           {searchError &&
             (searchError === OFFLINE_ERROR_MESSAGE ? (
               <Text className="rounded-md bg-muted px-3 py-1.5 text-center text-[11px] text-muted-foreground">
@@ -260,21 +280,26 @@ export default function PaddlersScreen() {
             ) : (
               <Text className="text-sm text-destructive">{searchError}</Text>
             ))}
-          <ScrollView contentContainerClassName="gap-3">
-            {(results ?? []).map((paddler) => (
-              <PaddlerResultCard
-                key={paddler.id}
-                paddler={paddler}
-                busy={busyId === paddler.id}
-                onConnect={() => void handleConnect(paddler)}
-                onCancel={() => void handleCancelFromSearch(paddler)}
-              />
-            ))}
-          </ScrollView>
-        </Stack>
+          {(results ?? []).map((paddler) => (
+            <PaddlerResultCard
+              key={paddler.id}
+              paddler={paddler}
+              busy={busyId === paddler.id}
+              onConnect={() => void handleConnect(paddler)}
+              onCancel={() => void handleCancelFromSearch(paddler)}
+            />
+          ))}
+          {results?.length === 0 && (
+            <EmptyPanel
+              icon={SearchXIcon}
+              title="No paddlers found"
+              description="Try their username, or the name on their profile."
+            />
+          )}
+        </ScrollView>
       )}
 
-      {tab === "buddies" && (
+      {tab === "buddies" && results === null && !searchError && (
         <ScrollView contentContainerClassName="gap-3 p-4">
           <OfflineNotice
             visible={connectionsOffline}
@@ -342,7 +367,11 @@ export default function PaddlersScreen() {
             />
           ))}
           {blocks?.length === 0 && (
-            <Text className="text-center text-muted-foreground">No blocked paddlers.</Text>
+            <EmptyPanel
+              icon={ShieldBanIcon}
+              title="No blocked paddlers"
+              description="A paddler you block can't see your profile or connect with you. They are listed here, where you can unblock them."
+            />
           )}
         </ScrollView>
       )}
