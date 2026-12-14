@@ -1,7 +1,7 @@
 // The planner's wind colour scale and the legend that explains it, in one place so the
-// particles on the map and the bar under them cannot disagree. Web's map hands these to
-// leaflet-velocity; mobile (`@shared/weather/wind-scale`) draws its own particles from the
-// same stops. Pure TypeScript with no DOM or Next dependency, so both can import it.
+// comets on the map and the bar under them cannot disagree, on web or on mobile
+// (`@shared/weather/wind-scale`). Pure TypeScript with no DOM or Next dependency, so both can
+// import it.
 
 // Every stop is high-chroma so it stays legible over light-blue sea tiles.
 export const WIND_SPEED_COLORS = [
@@ -22,26 +22,19 @@ export const WIND_SPEED_COLORS = [
 export const WIND_SPEED_MIN_MS = 0
 export const WIND_SPEED_MAX_MS = 10
 
-// What the map gives leaflet-velocity so its particles are coloured over the same window
-// the legend describes. The window has to be explicit: left out, the library falls back to
-// its own 0–10 m/s default, and a legend would then be agreeing with it by coincidence.
-export const WIND_COLOR_OPTIONS = {
-  colorScale: [...WIND_SPEED_COLORS],
-  minVelocity: WIND_SPEED_MIN_MS,
-  maxVelocity: WIND_SPEED_MAX_MS,
-}
-
 /**
- * The colour for a wind speed in m/s. Steps to the nearest stop rather than blending,
- * which is how leaflet-velocity indexes a colour scale, so web and mobile agree on every
- * speed.
+ * The colour for a wind speed in m/s. Steps to the nearest stop rather than blending, so web and
+ * mobile agree on every speed. `colors` is for a layer painted in a scale of its own.
  */
-export function windSpeedColor(speedMetresPerSecond: number): string {
-  const last = WIND_SPEED_COLORS.length - 1
+export function windSpeedColor(
+  speedMetresPerSecond: number,
+  colors: readonly string[] = WIND_SPEED_COLORS,
+): string {
+  const last = colors.length - 1
   const position =
     (speedMetresPerSecond - WIND_SPEED_MIN_MS) / (WIND_SPEED_MAX_MS - WIND_SPEED_MIN_MS)
   const index = Math.max(0, Math.min(last, Math.round(position * last)))
-  return WIND_SPEED_COLORS[index]
+  return colors[index]
 }
 
 /** The three ticks under the legend bar: the bottom, the middle and the top of the window. */

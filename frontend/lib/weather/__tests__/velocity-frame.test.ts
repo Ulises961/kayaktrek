@@ -12,7 +12,7 @@ import {
   advanceFrame,
   cometShapes,
   COMET_TAIL_STEPS,
-  type ScreenPoint,
+  type Segment,
   AREA_PADDING_PX,
   DEFAULT_TRAIL_SECONDS,
   forecastAreaPixels,
@@ -146,6 +146,25 @@ describe("advanceFrame", () => {
     // The tail trails behind it, back along the flow.
     expect(head.x - tail.x).toBeCloseTo(expectedTrailPixels(speed), 2)
     expect(tail.y).toBeCloseTo(head.y, 3)
+  })
+
+  it("says how fast the flow is under each particle, whatever its trail was clamped to", () => {
+    for (const flow of [speed / 40, speed, speed * 10]) {
+      const particles: Particle[] = [
+        { latitude: CENTRE_LATITUDE, longitude: CENTRE_LONGITUDE, age: 0 },
+      ]
+
+      const [, , metresPerSecond] = advanceFrame(
+        particles,
+        eastwardField(flow),
+        view,
+        size,
+        FRAME_SECONDS,
+        options,
+      )[0]
+
+      expect(metresPerSecond).toBeCloseTo(flow, 2)
+    }
   })
 
   it("makes the trail longer for a faster flow and shorter for a slower one", () => {
@@ -300,9 +319,8 @@ describe("advanceFrame", () => {
   })
 })
 
-// Web sizes the field by the viewport (leaflet-velocity: particles = viewport pixels *
-// particleMultiplier), so the density a paddler sees does not depend on how big the
-// day's forecast area happens to be. Mobile matches it.
+// The field is sized by the viewport (particles = viewport pixels * particleMultiplier), so
+// the density a paddler sees does not depend on how big the day's forecast area happens to be.
 describe("particleCountFor", () => {
   it("is the screen's pixel count times the multiplier", () => {
     expect(particleCountFor(size, MULTIPLIER)).toBe(
@@ -419,11 +437,7 @@ describe("particleCountForForecast", () => {
 
 // A comet is a streak drawn as a head dot and a tail that widens and strengthens towards it.
 describe("cometShapes", () => {
-  const streak = (y: number) =>
-    [
-      { x: 0, y },
-      { x: 30, y },
-    ] as [ScreenPoint, ScreenPoint]
+  const streak = (y: number) => [{ x: 0, y }, { x: 30, y }, 4] as Segment
 
   it("puts a head where the particle is", () => {
     expect(cometShapes([streak(5)]).heads).toEqual([{ x: 30, y: 5 }])

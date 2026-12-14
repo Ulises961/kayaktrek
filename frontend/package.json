@@ -26,7 +26,6 @@
     "date-fns": "^4.4.0",
     "embla-carousel-react": "^8.6.0",
     "leaflet": "^1.9.4",
-    "leaflet-velocity": "^2.1.4",
     "logfire": "^0.28.0",
     "lucide-react": "^1.89.0",
     "motion": "^15.0.2",

@@ -8,7 +8,6 @@ import type { Day } from "@/lib/dtos/day"
 
 vi.mock("leaflet/dist/leaflet.css", () => ({}))
 vi.mock("leaflet", () => ({ default: {} }))
-vi.mock("leaflet-velocity", () => ({}))
 
 type MarkerProps = {
   point: { id?: string | null }
@@ -46,7 +45,8 @@ vi.mock("../tidal-diamond-form", () => ({ TidalDiamondForm: () => null }))
 vi.mock("../wind-diamond-marker", () => ({ WindDiamondMarker: () => null }))
 vi.mock("../wind-diamond-form", () => ({ WindDiamondForm: () => null }))
 vi.mock("../hazard-position-marker", () => ({ HazardPositionMarker: () => null }))
-vi.mock("@/components/weather/velocity-layer", () => ({ VelocityLayer: () => <div /> }))
+vi.mock("@/components/weather/wind-layer", () => ({ WindLayer: () => <div /> }))
+vi.mock("@/components/weather/swell-layer", () => ({ SwellLayer: () => <div /> }))
 vi.mock("@/components/map/chart", () => ({
   Graticule: () => null,
   ScaleBar: () => null,

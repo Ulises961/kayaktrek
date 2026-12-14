@@ -6,7 +6,6 @@ import React from "react"
 
 vi.mock("leaflet/dist/leaflet.css", () => ({}))
 vi.mock("leaflet", () => ({ default: {} }))
-vi.mock("leaflet-velocity", () => ({}))
 
 vi.mock("react-leaflet", () => ({
   MapContainer: ({ children }: { children: React.ReactNode }) => (
@@ -30,10 +29,11 @@ vi.mock("../tidal-diamond-marker", () => ({
   TidalDiamondMarker: () => <div data-testid="diamond-marker" />,
 }))
 
-vi.mock("@/components/weather/velocity-layer", () => ({
-  VelocityLayer: ({ data }: { data: unknown[] }) => (
-    <div data-testid="velocity-layer" data-layers={data.length} />
-  ),
+vi.mock("@/components/weather/wind-layer", () => ({
+  WindLayer: () => <div data-testid="wind-layer" />,
+}))
+vi.mock("@/components/weather/swell-layer", () => ({
+  SwellLayer: () => <div data-testid="swell-layer" />,
 }))
 
 // Chart furniture touches Leaflet internals (L.Control, useMap bounds) that this
@@ -144,7 +144,7 @@ describe("MapCore — velocity layer controls", () => {
     expect(screen.getByTestId("swell-toggle")).toBeInTheDocument()
   })
 
-  it("renders wind and swell VelocityLayer components when data is fetched", async () => {
+  it("renders a wind layer and a swell layer when data is fetched", async () => {
     WIND.mockResolvedValue({ success: true, data: { grid: [GRID_LAYER] } })
     SWELL.mockResolvedValue({ success: true, data: { grid: [GRID_LAYER] } })
     DIAMONDS.mockResolvedValue({ success: true, data: [] })
@@ -152,7 +152,8 @@ describe("MapCore — velocity layer controls", () => {
     render(<MapCore {...BASE_PROPS} selectedDayId="day-1" selectedHour={12} />)
 
     await waitFor(() => {
-      expect(screen.getAllByTestId("velocity-layer")).toHaveLength(2)
+      expect(screen.getByTestId("wind-layer")).toBeInTheDocument()
+      expect(screen.getByTestId("swell-layer")).toBeInTheDocument()
     })
   })
 
@@ -213,10 +214,12 @@ describe("MapCore — velocity layer controls", () => {
     DIAMONDS.mockResolvedValue({ success: true, data: [] })
 
     const { rerender } = render(<MapCore {...BASE_PROPS} selectedDayId="day-1" />)
-    await waitFor(() => expect(screen.getAllByTestId("velocity-layer")).toHaveLength(2))
+    await waitFor(() => expect(screen.getByTestId("swell-layer")).toBeInTheDocument())
+    expect(screen.getByTestId("wind-layer")).toBeInTheDocument()
 
     rerender(<MapCore {...BASE_PROPS} selectedDayId={null} />)
-    expect(screen.queryByTestId("velocity-layer")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("wind-layer")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("swell-layer")).not.toBeInTheDocument()
   })
 
   it("toggles the wind layer off when wind button is clicked", async () => {
@@ -225,10 +228,10 @@ describe("MapCore — velocity layer controls", () => {
     DIAMONDS.mockResolvedValue({ success: true, data: [] })
 
     render(<MapCore {...BASE_PROPS} selectedDayId="day-1" />)
-    await waitFor(() => expect(screen.getByTestId("velocity-layer")).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId("wind-layer")).toBeInTheDocument())
 
     fireEvent.click(screen.getByTestId("wind-toggle"))
-    expect(screen.queryByTestId("velocity-layer")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("wind-layer")).not.toBeInTheDocument()
   })
 
   it("fetches global wind vectors when a day with a date is selected", async () => {
@@ -243,7 +246,7 @@ describe("MapCore — velocity layer controls", () => {
     await waitFor(() => expect(GLOBAL).toHaveBeenCalledWith("2026-07-15", 12))
   })
 
-  it("renders a global wind VelocityLayer when global data arrives", async () => {
+  it("renders a global wind layer when global data arrives", async () => {
     WIND.mockResolvedValue({ success: false, error: "x" })
     SWELL.mockResolvedValue({ success: false, error: "x" })
     DIAMONDS.mockResolvedValue({ success: true, data: [] })
@@ -252,7 +255,7 @@ describe("MapCore — velocity layer controls", () => {
     const daysWithDate = [{ id: "day-1", dayNumber: 1, date: "2026-07-15" }]
     render(<MapCore {...BASE_PROPS} days={daysWithDate} selectedDayId="day-1" />)
 
-    await waitFor(() => expect(screen.getByTestId("velocity-layer")).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId("wind-layer")).toBeInTheDocument())
   })
 
   it("wraps wind and swell in a single forecast cell for a routed day", async () => {
@@ -292,7 +295,8 @@ describe("MapCore — velocity layer controls", () => {
     render(<MapCore {...BASE_PROPS} selectedDayId="day-1" selectedHour={12} />)
 
     await waitFor(() => expect(WIND).toHaveBeenCalled())
-    expect(screen.queryByTestId("velocity-layer")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("wind-layer")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("swell-layer")).not.toBeInTheDocument()
     expect(screen.queryByTestId("forecast-cell")).not.toBeInTheDocument()
     expect(screen.queryByTestId("diamond-marker")).not.toBeInTheDocument()
     // The toggles themselves are keyed off day-selection, not fetch success —

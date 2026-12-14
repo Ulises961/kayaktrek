@@ -6,7 +6,6 @@ import React from "react"
 
 vi.mock("leaflet/dist/leaflet.css", () => ({}))
 vi.mock("leaflet", () => ({ default: {} }))
-vi.mock("leaflet-velocity", () => ({}))
 
 vi.mock("react-leaflet", () => ({
   MapContainer: ({ children }: { children: React.ReactNode }) => (
@@ -47,7 +46,8 @@ vi.mock("../hazard-position-marker", () => ({
   ),
 }))
 
-vi.mock("@/components/weather/velocity-layer", () => ({ VelocityLayer: () => <div /> }))
+vi.mock("@/components/weather/wind-layer", () => ({ WindLayer: () => <div /> }))
+vi.mock("@/components/weather/swell-layer", () => ({ SwellLayer: () => <div /> }))
 
 vi.mock("@/components/map/chart", () => ({
   Graticule: () => null,

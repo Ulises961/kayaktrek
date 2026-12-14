@@ -6,7 +6,6 @@ import React from "react"
 
 vi.mock("leaflet/dist/leaflet.css", () => ({}))
 vi.mock("leaflet", () => ({ default: {} }))
-vi.mock("leaflet-velocity", () => ({}))
 
 // Capture every click handler registered through useMapEvents so a test can fire
 // the DiamondPlacer's map click directly (Leaflet itself isn't running here).
@@ -87,7 +86,8 @@ vi.mock("../tidal-diamond-form", () => ({
   ),
 }))
 
-vi.mock("@/components/weather/velocity-layer", () => ({ VelocityLayer: () => <div /> }))
+vi.mock("@/components/weather/wind-layer", () => ({ WindLayer: () => <div /> }))
+vi.mock("@/components/weather/swell-layer", () => ({ SwellLayer: () => <div /> }))
 
 // Chart furniture touches Leaflet internals this suite stubs out — mock it away.
 vi.mock("@/components/map/chart", () => ({

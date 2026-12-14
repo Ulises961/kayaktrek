@@ -1,9 +1,7 @@
 import { describe, it, expect } from "vitest"
 import {
-  WIND_COLOR_OPTIONS,
   WIND_SPEED_COLORS,
   WIND_SPEED_MAX_MS,
-  WIND_SPEED_MIN_MS,
   windSpeedColor,
   windLegendGradient,
   windLegendLabels,
@@ -22,7 +20,7 @@ describe("windSpeedColor", () => {
     )
   })
 
-  it("steps to the nearest colour, the way leaflet-velocity indexes its scale", () => {
+  it("steps to the nearest colour, without blending between two", () => {
     const last = WIND_SPEED_COLORS.length - 1
     expect(windSpeedColor(WIND_SPEED_MAX_MS / 2)).toBe(WIND_SPEED_COLORS[Math.round(last / 2)])
     const halfStep = WIND_SPEED_MAX_MS / last / 2
@@ -30,21 +28,18 @@ describe("windSpeedColor", () => {
     expect(windSpeedColor(halfStep + 0.01)).toBe(WIND_SPEED_COLORS[1])
   })
 
+  it("indexes a scale of its own the same way, for a layer painted in other colours", () => {
+    const colors = ["calm", "breeze", "gale"]
+
+    expect(windSpeedColor(0, colors)).toBe("calm")
+    expect(windSpeedColor(WIND_SPEED_MAX_MS / 2, colors)).toBe("breeze")
+    expect(windSpeedColor(WIND_SPEED_MAX_MS * 3, colors)).toBe("gale")
+  })
+
   it("never returns a colour outside the scale", () => {
     for (let speed = -2; speed <= WIND_SPEED_MAX_MS * 2; speed += 0.25) {
       expect(WIND_SPEED_COLORS).toContain(windSpeedColor(speed))
     }
-  })
-})
-
-describe("WIND_COLOR_OPTIONS", () => {
-  it("hands leaflet-velocity the same colours and the same window the legend describes", () => {
-    expect(WIND_COLOR_OPTIONS).toEqual({
-      colorScale: [...WIND_SPEED_COLORS],
-      minVelocity: WIND_SPEED_MIN_MS,
-      maxVelocity: WIND_SPEED_MAX_MS,
-    })
-    expect(windLegendLabels()[2]).toBe(`${WIND_COLOR_OPTIONS.maxVelocity}+ m/s`)
   })
 })
 

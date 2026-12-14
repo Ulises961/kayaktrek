@@ -6,17 +6,15 @@ import { VIEW_SETTLE_MS } from "@shared/map/view-change";
 import type { VelocityField } from "@mobile/lib/weather/velocity";
 import {
   AREA_PADDING_PX,
+  COMET_HEAD_WIDTH,
   COMET_TAIL_STEPS,
   particleCountFor,
   particleCountForForecast,
+  WIND_FADE_IN_MS,
+  WIND_OPACITY,
 } from "@shared/weather/velocity-frame";
 
-import {
-  VelocityOverlay,
-  WIND_FADE_IN_MS,
-  WIND_HEAD_WIDTH,
-  WIND_TRAIL_OPACITY,
-} from "../velocity-overlay";
+import { VelocityOverlay } from "../velocity-overlay";
 
 // The density these tests ask the overlay for; what they expect is worked out from it with the
 // real density functions, not copied.
@@ -365,10 +363,10 @@ describe("VelocityOverlay", () => {
       await nextFrame(WIND_FADE_IN_MS / 4);
       const partway = opacity.mock.calls.at(-1)?.[0] as number;
       expect(partway).toBeGreaterThan(0);
-      expect(partway).toBeLessThan(WIND_TRAIL_OPACITY);
+      expect(partway).toBeLessThan(WIND_OPACITY);
 
       await settleFrames(nextFrame, WIND_FADE_IN_MS * 2);
-      expect(opacity).toHaveBeenLastCalledWith(WIND_TRAIL_OPACITY);
+      expect(opacity).toHaveBeenLastCalledWith(WIND_OPACITY);
     });
   });
 
@@ -380,12 +378,12 @@ describe("VelocityOverlay", () => {
 
     const head = getByTestId("heads").props;
     expect(head.strokeCap).toBe("round");
-    expect(head.strokeWidth).toBe(WIND_HEAD_WIDTH);
+    expect(head.strokeWidth).toBe(COMET_HEAD_WIDTH);
     expect(head.color).toBe("rgb(40, 170, 180)");
 
     const tails = getAllByTestId("tail").map((tail) => tail.props);
     expect(tails.map((tail) => tail.strokeWidth)).toEqual(
-      COMET_TAIL_STEPS.map((step) => step.width * WIND_HEAD_WIDTH),
+      COMET_TAIL_STEPS.map((step) => step.width * COMET_HEAD_WIDTH),
     );
     for (const tail of tails) expect(tail.color).toBe("rgb(40, 170, 180)");
     // Each step's own strength sits on a group around it, on top of the fade in.

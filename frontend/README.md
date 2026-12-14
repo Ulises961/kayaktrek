@@ -31,6 +31,6 @@ hooks/          Custom React hooks
 
 ## Stack
 
-Next.js 16, React 19, TypeScript, Tailwind CSS v4, shadcn/ui, Leaflet + leaflet-velocity, Zod v4, Motion.
+Next.js 16, React 19, TypeScript, Tailwind CSS v4, shadcn/ui, Leaflet, Zod v4, Motion.
 
 For how to contribute and where the architecture decisions are recorded, see [CONTRIBUTING.md](../CONTRIBUTING.md) and `docs/adr/`.

@@ -1,11 +1,11 @@
 import { z } from "zod"
 
-import type { VelocityField } from "@shared/weather/velocity-field"
+import { velocityFieldFromGrid, type VelocityField } from "@shared/weather/velocity-field"
 
 import { apiGet } from "../api/client"
 
 // The wind-vectors / wave-vectors endpoints (backend/Resources/sea_resource.py)
-// return leaflet-velocity's grid format: two layers, eastward then northward,
+// return a GRIB-style grid: two layers, eastward then northward,
 // each a flat row-major array starting at the north-west corner. A `null` cell
 // is masked (land, for waves) and must spawn no particle.
 //
@@ -35,10 +35,6 @@ const VelocityResponseSchema = z.object({
   grid: z.array(GridLayerSchema),
 })
 
-// GRIB parameter numbers leaflet-velocity uses for the two components.
-const EASTWARD = 2
-const NORTHWARD = 3
-
 export type { VelocityField }
 
 async function fetchVectors(dayId: string, hour: number, endpoint: string): Promise<VelocityField | null> {
@@ -49,19 +45,17 @@ async function fetchVectors(dayId: string, hour: number, endpoint: string): Prom
   // nothing to draw, which is not a failure.
   if (grid.length === 0) return null
 
-  const eastLayer = grid.find((layer) => layer.header.parameterNumber === EASTWARD)
-  const northLayer = grid.find((layer) => layer.header.parameterNumber === NORTHWARD)
-  if (!eastLayer || !northLayer) {
+  const field = velocityFieldFromGrid(grid)
+  if (field === null) {
     throw new Error(`${endpoint} grid is missing its eastward or northward component`)
   }
 
-  const { la1, la2, lo1, lo2, nx, ny } = eastLayer.header
-  const cells = nx * ny
-  if (eastLayer.data.length !== cells || northLayer.data.length !== cells) {
-    throw new Error(`${endpoint} grid has ${eastLayer.data.length}/${northLayer.data.length} cells, expected ${cells}`)
+  const cells = field.nx * field.ny
+  if (field.u.length !== cells || field.v.length !== cells) {
+    throw new Error(`${endpoint} grid has ${field.u.length}/${field.v.length} cells, expected ${cells}`)
   }
 
-  return { north: la1, south: la2, west: lo1, east: lo2, nx, ny, u: eastLayer.data, v: northLayer.data }
+  return field
 }
 
 // GET /api/v1/day/<id>/wind-vectors?hour=<0-23> — km/h forecast converted to m/s.

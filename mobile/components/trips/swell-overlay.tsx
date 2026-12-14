@@ -6,7 +6,11 @@ import { useSharedValue } from "react-native-reanimated"
 import type { MapViewState } from "@shared/map/project-lng-lat"
 import { VIEW_SETTLE_MS, viewChanged } from "@shared/map/view-change"
 import {
+  SWELL_COLOR,
+  SWELL_FADE_IN_MS,
+  SWELL_MAX_OPACITY,
   SWELL_MIN_ALPHA,
+  SWELL_STROKE_WIDTH,
   swellDashes,
   swellLattice,
   type SwellNode,
@@ -25,11 +29,7 @@ import type { VelocityField } from "../../lib/weather/velocity"
 // Each dash fades on its own, but a Skia paint has one opacity, so the dashes are sorted into
 // five levels of opacity and each level is drawn as one set of lines.
 const MAX_PITCH_DEGREES = 1
-export const SWELL_FADE_IN_MS = 300
 export const SWELL_LEVELS = 5
-export const SWELL_MAX_OPACITY = 0.9
-/** Swell is white: direction matters more than speed, the standard chart convention, and web's too. */
-export const SWELL_COLOR = "rgb(255, 255, 255)"
 // Lightest first: level i is drawn at (i + 1) / SWELL_LEVELS of the strongest.
 const LEVEL_OPACITIES = Array.from(
   { length: SWELL_LEVELS },
@@ -41,7 +41,7 @@ export function SwellOverlay({
   viewRef,
   size,
   color = SWELL_COLOR,
-  strokeWidth = 3,
+  strokeWidth = SWELL_STROKE_WIDTH,
 }: {
   field: VelocityField
   /** The map's latest reported view; `current` is null until its first report. */

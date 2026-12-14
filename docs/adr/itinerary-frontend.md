@@ -488,7 +488,7 @@ and toggleable from the Overlays control; places and tidal diamonds are dropped 
 
 ## Forecast cell: bounded velocity overlay (landing decorative, planner real)
 
-`leaflet-velocity` renders particles across a rectangular data bbox. Zoomed out or
+A velocity field renders across a rectangular data bbox. Zoomed out or
 panned, that bbox reads as a dislocated animated square with hard edges — and on a
 public landing it implies a full-coverage forecast the app can't stand behind.
 Decision: render velocity as a **forecast cell** — the field clipped to a
@@ -511,12 +511,9 @@ distance scale that other components of the same view already provide.
   the forecast panel/cards of the same view. Lifting the cell into the shared
   `VelocityLayer` is **pending design**: planner data is a full-area grid, not a
   single point, so the coverage derivation differs.
-- **Shared `VelocityLayer` changes (landed, benefit both surfaces):** the canvas is
-  hidden instantly on zoom/pan start and faded back after a settle delay (the stale,
-  mis-projected frame never shows particles off-field); options apply in place via
-  `setOptions` (no rebuild → no ~750 ms restart blank), enabling a live
-  zoom-derived `particleMultiplier`; `VelocityGridLayer.data` now allows `null`
-  (masked) cells. The landing also draws a real geographic graticule (hidden during
+- **Both surfaces draw through the same layers** (`wind-layer.tsx`, `swell-layer.tsx`): the canvas
+  is cleared on zoom/pan start and faded back after a settle delay, so particles never show over
+  ground they were not computed for. A masked cell is `null` in `VelocityGridLayer.data`. The landing also draws a real geographic graticule (hidden during
   gestures, redrawn on settle) and a segmented nautical scale bar, with zoom locked
   to the Esri Ocean basemap's useful range.
 
