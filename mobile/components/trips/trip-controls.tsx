@@ -34,7 +34,7 @@ export function TripControls({ tripId, status }: { tripId: string; status: TripS
           onPress={() => confirmTripExtend(tripId, current.dateTo as string)}
           testID="trip-extend"
         >
-          Add a day
+          Extend by a day
         </Button>
       )}
     </Row>

@@ -1,5 +1,7 @@
 import { Alert } from "react-native"
 
+import { formatDayDate } from "@shared/utils/date"
+
 import { MUTATION_ENTITY, MUTATION_OPERATION, enqueueMutation } from "../db/mutation-queue"
 import { requestPush } from "../db/push-pending"
 import { TRIP_ACTION, type TripAction, nextDay } from "./pending-trip-changes"
@@ -51,8 +53,9 @@ export function confirmTripAction(tripId: string, action: TripAction) {
 
 export function confirmTripExtend(tripId: string, dateTo: string) {
   const newEnd = nextDay(dateTo)
-  Alert.alert("Add a day to the trip?", `The trip will end on ${newEnd}.`, [
+  // Only the end date moves: a day on the route is added on web.
+  Alert.alert("Extend the trip by a day?", `It will end on ${formatDayDate(newEnd)}. No day is added to the route.`, [
     { text: "Cancel", style: "cancel" },
-    { text: "Add a day", onPress: () => queue(tripId, { dateTo: newEnd }) },
+    { text: "Extend trip", onPress: () => queue(tripId, { dateTo: newEnd }) },
   ])
 }

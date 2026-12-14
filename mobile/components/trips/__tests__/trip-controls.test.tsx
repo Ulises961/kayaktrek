@@ -109,7 +109,7 @@ describe("TripControls", () => {
     })
 
     await fireEvent.press(getByTestId("trip-extend"))
-    await confirm("Add a day")
+    await confirm("Extend trip")
 
     expect(mockEnqueue).toHaveBeenCalledWith(
       expect.objectContaining({ entityId: "trip-1", payload: { dateTo: "2026-10-06" } }),

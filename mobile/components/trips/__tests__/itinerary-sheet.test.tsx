@@ -2,6 +2,8 @@ import { fireEvent, render } from "@testing-library/react-native";
 
 import type { Day } from "@shared/dtos/day";
 
+import { Text } from "../../ui/text";
+
 import { ItinerarySheet, collapsedSheetHeight } from "../itinerary-sheet";
 
 // @gorhom/bottom-sheet drives everything through native Reanimated worklets, which jest
@@ -43,6 +45,7 @@ jest.mock("@gorhom/bottom-sheet", () => {
   return {
     __esModule: true,
     default: MockBottomSheet,
+    BottomSheetScrollView: ({ children }: { children?: React.ReactNode }) => <View>{children}</View>,
     BottomSheetView: ({
       children,
       ...props
@@ -224,5 +227,27 @@ describe("collapsedSheetHeight", () => {
 
   it("is nothing while the map has not been measured yet", () => {
     expect(collapsedSheetHeight(0)).toBe(0);
+  });
+});
+
+describe("ItinerarySheet — edit mode", () => {
+  const props = {
+    selectedDay: null,
+    days: [],
+    avgSpeedKnots: 2.5,
+    onClosePoint: jest.fn(),
+    onViewPoint: jest.fn(),
+    onExpandedChange: jest.fn(),
+    expanded: true,
+    editPanel: <Text>edit panel</Text>,
+  };
+
+  it("shows the edit panel, open even for a day with no forecast", async () => {
+    const { getByText, getByTestId } = await render(
+      <ItinerarySheet {...props} selectedPointId={null} />,
+    );
+
+    expect(getByText("edit panel")).toBeTruthy();
+    expect(getByTestId("sheet-index").props.children).toBe(1);
   });
 });

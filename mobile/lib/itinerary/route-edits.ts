@@ -10,6 +10,7 @@
 // boundary is). That is the shape the web builder produces, so an edited route
 // pushed from the phone reads the same on the web.
 
+import { POINT_TYPE } from "@shared/dtos/point"
 import { deriveDayBoundaries } from "@shared/itinerary/day-boundaries"
 
 export type EditableDay = {
@@ -64,6 +65,37 @@ function withBoundaries(days: EditableDay[], inOrder: EditablePoint[]): Editable
       ? { ...day, ...boundaries[day.id] }
       : { ...day, startPointId: null, endPointId: null },
   )
+}
+
+/** A route from points already in route order: order keys and day boundaries derived from them. */
+export function arrangeRoute(days: EditableDay[], inOrder: EditablePoint[]): EditableRoute {
+  return settle({ days, points: inOrder }, inOrder)
+}
+
+function boundaryIds(route: EditableRoute): Set<string> {
+  const days = withBoundaries(route.days, orderedPoints(route.points))
+  return new Set(days.flatMap((day) => [day.startPointId, day.endPointId]).filter((id): id is string => !!id))
+}
+
+// Web's rule for a rearranged route (computeSlicesApplyPayload): a point that becomes a day
+// boundary is a stop, and one that stops being a boundary goes back to a position.
+function retype(before: EditableRoute, after: EditableRoute): EditableRoute {
+  const was = boundaryIds(before)
+  const is = boundaryIds(after)
+  return {
+    ...after,
+    points: after.points.map((point) => {
+      if (is.has(point.id) && !was.has(point.id)) return { ...point, type: POINT_TYPE.STOP }
+      if (was.has(point.id) && !is.has(point.id) && point.type === POINT_TYPE.STOP) {
+        return { ...point, type: POINT_TYPE.POSITION }
+      }
+      return point
+    }),
+  }
+}
+
+function numberedInOrder(days: EditableDay[]): EditableDay[] {
+  return days.filter((day) => day.dayNumber > 0).sort((a, b) => a.dayNumber - b.dayNumber)
 }
 
 // Every structural edit ends here: new order keys, and boundaries derived again.
@@ -204,17 +236,73 @@ export function movePointByDrag(
   return editPoint(route, pointId, { latitude, longitude })
 }
 
-/** Swap a point with its neighbour in the same day: -1 earlier, 1 later. */
+/**
+ * Swap a point with its neighbour in the same day: -1 earlier, 1 later. The overnight stop a
+ * day starts from stays put, since it is where the day before ends (see shiftDayEnd).
+ */
 export function movePointWithinDay(route: EditableRoute, pointId: string, direction: -1 | 1): EditableRoute {
   const inOrder = orderedPoints(route.points)
   const index = inOrder.findIndex((point) => point.id === pointId)
-  if (index < 0) return route
-  const dayId = inOrder[index].dayId
-  let neighbour = index + direction
-  while (neighbour >= 0 && neighbour < inOrder.length && inOrder[neighbour].dayId !== dayId) {
-    neighbour += direction
-  }
-  if (neighbour < 0 || neighbour >= inOrder.length) return route
-  ;[inOrder[index], inOrder[neighbour]] = [inOrder[neighbour], inOrder[index]]
-  return settle(route, inOrder)
+  const other = index + direction
+  if (index < 0 || other < 0 || other >= inOrder.length) return route
+  if (inOrder[other].dayId !== inOrder[index].dayId) return route
+  const overnightStops = new Set(
+    numberedInOrder(route.days)
+      .slice(1)
+      .map((day) => inOrder.find((point) => point.dayId === day.id)?.id),
+  )
+  if (overnightStops.has(pointId) || overnightStops.has(inOrder[other].id)) return route
+  ;[inOrder[index], inOrder[other]] = [inOrder[other], inOrder[index]]
+  return retype(route, settle(route, inOrder))
+}
+
+/**
+ * Move where a day ends by one point: -1 earlier, handing points to the next day, 1 later,
+ * taking one from it. A day keeps at least one leg, and nothing past the next day's own points
+ * is touched. The route itself is returned when the end cannot move that way.
+ */
+export function shiftDayEnd(route: EditableRoute, dayId: string, direction: -1 | 1): EditableRoute {
+  const days = numberedInOrder(route.days)
+  const next = days[days.findIndex((day) => day.id === dayId) + 1]
+  const inOrder = orderedPoints(route.points)
+  const first = inOrder.findIndex((point) => point.dayId === dayId)
+  if (!next || first < 0 || !days.some((day) => day.id === dayId)) return route
+
+  const beyond = inOrder.findIndex((point, i) => i > first && point.dayId !== dayId && point.dayId !== next.id)
+  const stop = beyond < 0 ? inOrder.length : beyond
+  const nextStart = inOrder.findIndex((point) => point.dayId === next.id)
+  const target = (nextStart >= 0 ? nextStart : stop - 1) + direction
+  if (target <= first || target >= stop) return route
+
+  const reassigned = inOrder.map((point, i) =>
+    i <= first || i >= stop ? point : { ...point, dayId: i < target ? dayId : next.id },
+  )
+  return retype(route, settle(route, reassigned))
+}
+
+/**
+ * Save a rearrangement made on a copy of the route: the draft decides each point's order, day
+ * and type, the phone's route keeps everything else about it. A point added since the draft was
+ * taken stays after the one it followed, and unassigned points stay at the end.
+ */
+export function applyArrangement(current: EditableRoute, draft: EditableRoute): EditableRoute {
+  const staging = new Set(current.days.filter((day) => day.dayNumber === 0).map((day) => day.id))
+  const all = orderedPoints(current.points)
+  const planned = all.filter((point) => !staging.has(point.dayId))
+  const held = new Map(planned.map((point) => [point.id, point]))
+
+  const arranged = orderedPoints(draft.points).flatMap((point) => {
+    const now = held.get(point.id)
+    return now ? [{ ...now, dayId: point.dayId, type: point.type }] : []
+  })
+  const placed = new Set(arranged.map((point) => point.id))
+  planned.forEach((point, index) => {
+    if (placed.has(point.id)) return
+    const previous = planned[index - 1]
+    const at = previous ? arranged.findIndex((entry) => entry.id === previous.id) + 1 : 0
+    arranged.splice(at, 0, point)
+    placed.add(point.id)
+  })
+
+  return settle(current, [...arranged, ...all.filter((point) => staging.has(point.dayId))])
 }

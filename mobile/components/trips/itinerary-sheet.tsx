@@ -1,5 +1,5 @@
-import BottomSheet, { BottomSheetView } from "@gorhom/bottom-sheet";
-import { useMemo } from "react";
+import BottomSheet, { BottomSheetScrollView, BottomSheetView } from "@gorhom/bottom-sheet";
+import { type ReactNode, useMemo } from "react";
 import { View } from "react-native";
 
 import type { Day } from "@shared/dtos/day";
@@ -39,6 +39,8 @@ export function collapsedSheetHeight(containerHeight: number): number {
 // real room without going edge-to-edge (the map stays partly visible above the
 // sheet, matching this sheet's whole "docked over the map" design).
 const EXPANDED_SNAP_POINT = "80%";
+// Edit mode opens half way (M46), so the map stays in view above the day's points.
+const EDITING_SNAP_POINT = "50%";
 
 export function ItinerarySheet({
   selectedDay,
@@ -55,6 +57,7 @@ export function ItinerarySheet({
   selectedHour,
   onHourChange,
   panGestureDisabled,
+  editPanel,
 }: {
   selectedDay: Day | null;
   selectedPointId: string | null;
@@ -77,9 +80,12 @@ export function ItinerarySheet({
   // same touch stream (gorhom's gesture-handler and MapLibre's native drag
   // recognizer were both live over the map at once, otherwise).
   panGestureDisabled?: boolean;
+  // Given in edit mode (M46): the day's and the trip's actions, in place of the forecast.
+  editPanel?: ReactNode;
 }) {
   const showingPoint = selectedPointId != null;
-  const canExpand = showingPoint || hasConditions(selectedDay);
+  const editing = editPanel != null;
+  const canExpand = editing || showingPoint || hasConditions(selectedDay);
   // A day with no weather/sea data (and no point selected) has nothing to show
   // expanded — leaving the sheet open would strand the user looking at an empty
   // panel over the map.
@@ -87,14 +93,20 @@ export function ItinerarySheet({
 
   const snapPoints = useMemo(
     () =>
-      canExpand
-        ? [COLLAPSED_SNAP_POINT, EXPANDED_SNAP_POINT]
-        : [COLLAPSED_SNAP_POINT],
-    [canExpand],
+      editing
+        ? [COLLAPSED_SNAP_POINT, EDITING_SNAP_POINT, EXPANDED_SNAP_POINT]
+        : canExpand
+          ? [COLLAPSED_SNAP_POINT, EXPANDED_SNAP_POINT]
+          : [COLLAPSED_SNAP_POINT],
+    [canExpand, editing],
   );
 
   return (
     <BottomSheet
+      // A new sheet for each mode: the two have different stops, and edit mode's must not
+      // gain one from the content's height (dynamic sizing).
+      key={editing ? "edit" : "view"}
+      enableDynamicSizing={editing ? false : undefined}
       index={actuallyExpanded ? 1 : 0}
       snapPoints={snapPoints}
       onChange={(i) => onExpandedChange(i > 0)}
@@ -108,26 +120,30 @@ export function ItinerarySheet({
         </View>
       )}
     >
-      <BottomSheetView style={{ paddingBottom: 24 }}>
-        {selectedPointId ? (
-          <PointSummaryCard
-            pointId={selectedPointId}
-            days={days}
-            avgSpeedKnots={avgSpeedKnots}
-            onClose={onClosePoint}
-            onEdit={onEditPoint ? () => onEditPoint(selectedPointId) : undefined}
-            onDelete={onDeletePoint ? () => onDeletePoint(selectedPointId) : undefined}
-            onViewPoint={() => onViewPoint(selectedPointId)}
-          />
-        ) : (
-          <WeatherSeaPanel
-            day={selectedDay}
-            onRefresh={onRefreshWeather}
-            selectedHour={selectedHour}
-            onHourChange={onHourChange}
-          />
-        )}
-      </BottomSheetView>
+      {editing && !showingPoint ? (
+        <BottomSheetScrollView>{editPanel}</BottomSheetScrollView>
+      ) : (
+        <BottomSheetView style={{ paddingBottom: 24 }}>
+          {selectedPointId ? (
+            <PointSummaryCard
+              pointId={selectedPointId}
+              days={days}
+              avgSpeedKnots={avgSpeedKnots}
+              onClose={onClosePoint}
+              onEdit={onEditPoint ? () => onEditPoint(selectedPointId) : undefined}
+              onDelete={onDeletePoint ? () => onDeletePoint(selectedPointId) : undefined}
+              onViewPoint={() => onViewPoint(selectedPointId)}
+            />
+          ) : (
+            <WeatherSeaPanel
+              day={selectedDay}
+              onRefresh={onRefreshWeather}
+              selectedHour={selectedHour}
+              onHourChange={onHourChange}
+            />
+          )}
+        </BottomSheetView>
+      )}
     </BottomSheet>
   );
 }
