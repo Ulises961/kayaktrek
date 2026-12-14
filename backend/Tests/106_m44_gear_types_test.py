@@ -529,3 +529,73 @@ def test_the_backfill_types_rows_named_as_the_defaults_and_nothing_else(client, 
     assert _db.session.get(Item, UUID(custom["id"])).gear_type is None
     # A type someone already chose is never overwritten.
     assert _db.session.get(Item, UUID(already_typed["id"])).gear_type.slug == "first_aid_kit"
+
+
+# ---------------------------------------------------------------------------
+# Typing a requirement that has no type
+# ---------------------------------------------------------------------------
+
+def _set_type(client, headers, inventory_id, requirement_id, payload):
+    return client.patch(
+        f"{INVENTORY_ENDPOINT}/{inventory_id}/requirements/{requirement_id}", headers=headers, json=payload
+    )
+
+
+def _untyped_requirement(client, headers, inventory_id, name="Spare spray skirt line"):
+    response = _add_requirement(client, headers, inventory_id, name)
+    assert response.status_code == 201, response.data
+    return response.json["id"]
+
+
+def test_any_crew_member_types_an_untyped_requirement(client, auth_headers, trip_with_user2_as_crew):
+    inventory_id = trip_with_user2_as_crew["trip"]["inventory"]["id"]
+    crew = trip_with_user2_as_crew["crew_headers"]
+    requirement_id = _untyped_requirement(client, auth_headers, inventory_id)
+
+    response = _set_type(client, crew, inventory_id, requirement_id, {"gearTypeId": _type_id(client, "tow_line")})
+
+    assert response.status_code == 200, response.data
+    assert response.json["gearType"]["slug"] == "tow_line"
+    assert response.json["category"] == "gear"
+    assert _db.session.get(TripRequirement, UUID(requirement_id)).gear_type.slug == "tow_line"
+
+
+def test_a_typed_requirement_keeps_its_type(client, auth_headers, trip_w_o_itinerary):
+    inventory_id = trip_w_o_itinerary["inventory"]["id"]
+    requirement = _requirement_named(trip_w_o_itinerary, "Spare paddle (split)")
+
+    response = _set_type(client, auth_headers, inventory_id, str(requirement.id), {"gearTypeId": _type_id(client, "tow_line")})
+
+    assert response.status_code == 400
+    assert _db.session.get(TripRequirement, requirement.id).gear_type.slug == "paddle"
+    _session_still_usable()
+
+
+@pytest.mark.parametrize(
+    "slug, payload",
+    [
+        pytest.param("spray_deck", None, id="personal gear"),
+        pytest.param(None, {}, id="no type given"),
+        pytest.param(None, {"gearTypeId": "not-a-type"}, id="unknown type"),
+    ],
+)
+def test_refuses_a_type_that_cannot_be_a_group_need(client, auth_headers, trip_w_o_itinerary, slug, payload):
+    inventory_id = trip_w_o_itinerary["inventory"]["id"]
+    requirement_id = _untyped_requirement(client, auth_headers, inventory_id)
+    body = payload if slug is None else {"gearTypeId": _type_id(client, slug)}
+
+    response = _set_type(client, auth_headers, inventory_id, requirement_id, body)
+
+    assert response.status_code == 400
+    assert _db.session.get(TripRequirement, UUID(requirement_id)).gear_type is None
+    _session_still_usable()
+
+
+def test_someone_outside_the_trip_cannot_type_its_requirements(client, auth_headers, auth_headers_2, trip_w_o_itinerary):
+    inventory_id = trip_w_o_itinerary["inventory"]["id"]
+    requirement_id = _untyped_requirement(client, auth_headers, inventory_id)
+
+    response = _set_type(client, auth_headers_2, inventory_id, requirement_id, {"gearTypeId": _type_id(client, "tow_line")})
+
+    assert response.status_code == 403
+    assert _db.session.get(TripRequirement, UUID(requirement_id)).gear_type is None
