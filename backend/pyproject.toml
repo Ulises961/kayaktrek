@@ -1,6 +1,6 @@
 [project]
 name = "kayak-expedition-planner"
-version = "1.7.1"
+version = "1.8.0"
 requires-python = ">=3.12"
 dependencies = [
     "flask",
@@ -11,7 +11,7 @@ dependencies = [
     "flask-sqlalchemy>=3.1.0",
     # Below 2.1: from 2.1 a plain `postgresql://` URL means psycopg 3, but this app ships
     # psycopg2-binary and every deployed DATABASE_URL is a plain `postgresql://`.
-    "sqlalchemy>=2.0.0,<2.1",
+    "sqlalchemy>=2.0.59,<2.1",
     "psycopg2-binary",
     "flask-bcrypt",
     "python-dotenv",
@@ -32,7 +32,7 @@ dependencies = [
     "gunicorn",
     "boto3",
     "python-magic",
-    "cryptography>=50.0.2",
+    "cryptography>=51.0.1",
     "gpxpy",
     "defusedxml",
     "shapely",
@@ -41,7 +41,7 @@ dependencies = [
     "gevent",
     "psycogreen",
     "timezonefinder>=9.2.0",
-    "logfire[celery,flask,requests,sqlalchemy]>=6.1.0",
+    "logfire[celery,flask,requests,sqlalchemy]>=6.2.0",
     "apispec>=6.10.1",
     "apispec-webframeworks>=1.2.0",
     "flask-swagger-ui>=5.36.0",

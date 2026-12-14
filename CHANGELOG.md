@@ -7,6 +7,44 @@ All notable changes to this project are documented here. The format is based on
 A version here means a git tag, which is the only thing that publishes images — see
 `DEPLOY.md`. Tagging does not deploy; deploying is a separate manual step.
 
+## [1.8.0] - 2026-12-11
+
+### Added
+
+- **Gear types: a requirement is covered only by gear that can fill it.** Every piece of gear can
+  say what it is (a paddle, a tow line, a VHF radio) and whether it is *personal* or *shareable*.
+  - Pressing **Cover** on a trip's Items tab offers only your gear of the requirement's type, never
+    personal gear such as a PFD or a drysuit, and never an item already covering another
+    requirement on the trip. With one match it is a single **Bring my …** button; with none, it
+    says so and links to your gear closet.
+  - Before you lend the group the only one of something you own, or something already on your own
+    kit for the trip, it asks first.
+  - Your gear closet and the add-requirement form have a type picker, grouped by category. If none
+    fits, **New type…** creates one.
+  - About fifty common types come built in. Existing gear and requirements whose name is exactly
+    one of them are typed automatically; everything else stays untyped and works as before.
+
+### Changed
+
+- **Buttons say what they do by their colour, the same way everywhere.** The orange call to action
+  is kept for the button that starts something (New trip, Start trip); saving a form is a plain
+  button. Live actions such as sharing your position or closing a day have their own colour, and
+  destructive ones (abort, block, delete account) have a red outline that fills on hover.
+- **A leader removes crew only while the trip is being planned.** Once a trip is under way, taking
+  someone off it would also take them off the float plan your shore contact is reading, so the
+  remove button is gone from the Crew tab then.
+- Dependency updates (React types, the frontend's minor dependencies, boto3, Logfire).
+
+### Deploy notes
+
+- **One migration, `c3a7e91d4b20`**, expand-only: a new `gear_types` table and enum, nullable
+  `gear_type_id` columns on items, trip requirements and catalog items, and a backfill that types
+  rows whose name exactly matches a built-in type. `migrate` never downgrades, so rolling the code
+  back leaves the table and columns in place; the previous version ignores them.
+- No new environment variable, no forced logout, no manual step.
+- **The mobile app is not part of this release** (it is not published). Its gear types, editable
+  cards and document attachments are in the code but reach no one until it ships.
+
 ## [1.7.1] - 2026-12-04
 
 ### Security
