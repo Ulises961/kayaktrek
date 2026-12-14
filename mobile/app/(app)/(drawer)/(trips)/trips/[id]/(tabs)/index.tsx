@@ -40,6 +40,7 @@ import { MapEditControl } from "@mobile/components/trips/map-edit-control";
 import { MapVelocityOverlay } from "@mobile/components/trips/map-velocity-overlay";
 import { useOverlayLayers } from "@mobile/lib/weather/use-overlay-layers";
 import { UndoSnackbar } from "@mobile/components/trips/undo-snackbar";
+import { LocateControl } from "@mobile/components/trips/locate-control";
 import { ZoomControl } from "@mobile/components/trips/zoom-control";
 import { Screen } from "@mobile/components/ui/layout";
 import { OfflineNotice } from "@mobile/components/ui/offline-notice";
@@ -972,6 +973,7 @@ export default function TripMapScreen() {
               paddler pulls it open. mapSize is 0 until the first layout, which leaves them at
               the margin for that one frame. */}
           <ZoomControl cameraRef={cameraRef} zoom={zoom} bottomInset={controlsInset} />
+          <LocateControl cameraRef={cameraRef} zoom={zoom} bottomInset={controlsInset} />
           {canEdit && (
             <MapEditControl editing={editing} onToggle={toggleEditing} bottomInset={controlsInset} />
           )}

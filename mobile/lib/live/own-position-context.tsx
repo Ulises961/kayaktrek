@@ -1,25 +1,48 @@
 import { useIsFocused } from "expo-router"
-import { createContext, useContext, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useState, type ReactNode } from "react"
 
+import { currentFix, prepareLocation } from "./locate"
 import { useOwnPosition, type OwnPosition } from "./use-own-position"
 
-const OwnPositionContext = createContext<OwnPosition | null>(null)
+type LocateMe = () => Promise<OwnPosition | null>
 
-// The paddler's own position for the whole trip (M43), asked of the phone in one place, at the
-// trip's layout. The itinerary map used to start its own watch on every mount, and starting the
-// watch is what makes Android offer "turn on device location": the dialog came once per mount.
-// With the single owner here the map and any later screen only read the result, and a trip's
-// tabs mounting and remounting no longer reach the phone at all.
+const OwnPositionContext = createContext<OwnPosition | null>(null)
+const LocateContext = createContext<LocateMe>(async () => null)
+
+// The paddler's own position for the whole trip (M43), read from the phone in one place, at the
+// trip's layout, so a trip's tabs mounting and remounting do not each start a watch.
 //
-// `wanted` is whether the trip is under way. A trip left behind by a screen pushed over it is not
-// on show, so it does not watch either.
+// `wanted` is whether the trip is under way. Pressing the locate button is a reason of its own to
+// watch, whatever the trip's state. A trip left behind by a screen pushed over it is not on show,
+// so it does not watch either.
 export function OwnPositionProvider({ wanted, children }: { wanted: boolean; children: ReactNode }) {
   const focused = useIsFocused()
-  const position = useOwnPosition(wanted && focused)
-  return <OwnPositionContext.Provider value={position}>{children}</OwnPositionContext.Provider>
+  const [asked, setAsked] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const position = useOwnPosition((wanted || asked) && focused, { precise: asked, attempt })
+
+  const locate = useCallback<LocateMe>(async () => {
+    await prepareLocation()
+    // A first ask restarts the watch by turning it precise; a later one that still has no marker
+    // needs a new attempt.
+    if (asked && position === null) setAttempt((previous) => previous + 1)
+    setAsked(true)
+    return currentFix()
+  }, [asked, position])
+
+  return (
+    <LocateContext.Provider value={locate}>
+      <OwnPositionContext.Provider value={position}>{children}</OwnPositionContext.Provider>
+    </LocateContext.Provider>
+  )
 }
 
-/** The phone's own fix for this trip, or null when there is none (not under way, no permission, location off). */
+/** The phone's own fix for this trip, or null when there is none (not wanted, no permission, location off). */
 export function useOwnPositionValue(): OwnPosition | null {
   return useContext(OwnPositionContext)
+}
+
+/** Asks the phone where it is, on the paddler's request. Throws what to do when it cannot. */
+export function useLocateMe(): LocateMe {
+  return useContext(LocateContext)
 }
