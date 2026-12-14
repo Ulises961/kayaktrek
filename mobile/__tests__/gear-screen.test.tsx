@@ -352,6 +352,16 @@ describe("GearScreen", () => {
 
       await waitFor(() => expect(mockSetDefault).toHaveBeenCalledWith(PADDLE.id, false))
     })
+
+    it("says why the flag could not be changed", async () => {
+      mockSetDefault.mockRejectedValue(new Error("That item is no longer yours."))
+
+      const { findByTestId, findByText } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
+      await fireEvent.press(await findByTestId(`default-pack-${TENT.id}`))
+
+      expect(await findByText("That item is no longer yours.")).toBeTruthy()
+      expect(await findByTestId(`default-pack-${TENT.id}`)).not.toBeDisabled()
+    })
   })
 
   describe("deleting gear", () => {

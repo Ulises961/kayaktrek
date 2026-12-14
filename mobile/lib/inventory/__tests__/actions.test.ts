@@ -10,6 +10,7 @@ import {
   getMyItems,
   removeRequirement,
   setItemGearType,
+  setRequirementGearType,
   unclaimRequirement,
 } from "../actions"
 
@@ -186,5 +187,26 @@ describe("markItemOwned", () => {
     await markItemOwned("item-1")
 
     expect(mockApiPatch).toHaveBeenCalledWith("/api/item/item-1", { status: ITEM_STATUS.OWNED })
+  })
+})
+
+describe("setRequirementGearType", () => {
+  it("patches the requirement with the type and returns it as the server holds it", async () => {
+    mockApiPatch.mockResolvedValue(VALID_REQUIREMENT)
+
+    await expect(setRequirementGearType("inv-1", "req-1", "type-tow")).resolves.toMatchObject(VALID_REQUIREMENT)
+    expect(mockApiPatch).toHaveBeenCalledWith("/api/inventory/inv-1/requirements/req-1", { gearTypeId: "type-tow" })
+  })
+
+  it("passes on the server's refusal", async () => {
+    mockApiPatch.mockRejectedValue(new Error("Group tow line already has a gear type"))
+
+    await expect(setRequirementGearType("inv-1", "req-1", "type-tow")).rejects.toThrow("already has a gear type")
+  })
+
+  it("throws at the Zod boundary on a requirement without its name", async () => {
+    mockApiPatch.mockResolvedValue({ id: "x" })
+
+    await expect(setRequirementGearType("inv-1", "req-1", "type-tow")).rejects.toThrow()
   })
 })

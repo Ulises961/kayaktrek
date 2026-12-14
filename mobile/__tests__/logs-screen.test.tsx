@@ -178,4 +178,20 @@ describe("LogsScreen", () => {
       expect(queryByText(/asked you to endorse/)).toBeNull()
     })
   })
+
+  it("switches between the paddler's own logs and the ones they endorsed", async () => {
+    mockGetLogs.mockResolvedValue({ items: [{ id: "log-1", date: "2026-06-01" }], total: 1, page: 1, pages: 1 })
+    mockGetEndorsedLogs.mockResolvedValue({ items: [{ id: "log-2", date: "2026-05-02" }], total: 1, page: 1, pages: 1 })
+    const { findByText, getByText, queryByText } = await render(<LogsScreen />, { wrapper: WithCachedSurfaces })
+    await findByText("1 Jun 2026")
+    expect(queryByText("2 May 2026")).toBeNull()
+
+    await fireEvent.press(getByText("Endorsed"))
+    expect(await findByText("2 May 2026")).toBeTruthy()
+    expect(queryByText("1 Jun 2026")).toBeNull()
+
+    await fireEvent.press(getByText("My logs"))
+    expect(await findByText("1 Jun 2026")).toBeTruthy()
+    expect(queryByText("2 May 2026")).toBeNull()
+  })
 })

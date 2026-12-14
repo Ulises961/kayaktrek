@@ -53,6 +53,21 @@ describe("StartTripAction", () => {
     expect(mockStartTrip).toHaveBeenCalledWith("trip-1")
   })
 
+  it("cannot be pressed again while the start is on its way", async () => {
+    let finish: () => void = () => {}
+    mockStartTrip.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)))
+    const { getByTestId, getByText } = await render(
+      <StartTripAction tripId="trip-1" state={TRIP_STATE.BUILDING} onStarted={jest.fn()} />,
+    )
+
+    await fireEvent.press(getByTestId("trip-start"))
+    await confirm("Start")
+
+    expect(getByText("Starting…")).toBeTruthy()
+    expect(getByTestId("trip-start")).toBeDisabled()
+    await act(async () => finish())
+  })
+
   it("shows the server's reason when the start is refused, and does not report it started", async () => {
     mockStartTrip.mockRejectedValue(new Error("Could not reach the server."))
     const onStarted = jest.fn()
