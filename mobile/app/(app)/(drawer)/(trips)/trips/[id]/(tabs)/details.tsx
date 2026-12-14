@@ -4,8 +4,7 @@ import { ActivityIndicator, ScrollView } from "react-native"
 import { TRIP_STATE, type TripFields } from "@shared/dtos/trip"
 import { daysBetween, formatDateRange } from "@shared/trips/format"
 
-import { StartTripCard } from "@mobile/components/trips/start-trip-card"
-import { TripControls } from "@mobile/components/trips/trip-controls"
+import { TripActions } from "@mobile/components/trips/trip-actions"
 import { TripEditFields } from "@mobile/components/trips/trip-form"
 import { EditableCard } from "@mobile/components/ui/editable-card"
 import { Row, Screen, Stack } from "@mobile/components/ui/layout"
@@ -56,6 +55,15 @@ export default function TripDetailsScreen() {
           editLabel="Edit trip"
           canEdit={canEdit}
           editBlockedNote={isOffline ? "Editing the trip needs a connection." : undefined}
+          footer={
+            isLeader && (
+              <TripActions
+                tripId={id}
+                status={{ state: trip.state, isPaused: trip.isPaused, dateTo: trip.dateTo }}
+                onStarted={() => void reload()}
+              />
+            )
+          }
           form={
             <TripEditFields
               onSave={save}
@@ -82,16 +90,6 @@ export default function TripDetailsScreen() {
             </Stack>
           )}
         </EditableCard>
-
-        {isLeader && (
-          <>
-            <StartTripCard tripId={id} state={trip.state} onStarted={() => void reload()} />
-            <TripControls
-              tripId={id}
-              status={{ state: trip.state, isPaused: trip.isPaused, dateTo: trip.dateTo }}
-            />
-          </>
-        )}
       </ScrollView>
     </Screen>
   )

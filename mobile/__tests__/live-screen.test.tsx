@@ -7,7 +7,6 @@ import { WithCachedSurfaces } from "../test-utils/cached-surfaces"
 
 import LiveScreen from "../app/(app)/(drawer)/(trips)/trips/[id]/(tabs)/live"
 import { loadOfflineCrew, type OfflineCrewMember } from "../lib/db/offline-float-plan"
-import { isTripLeader } from "../lib/db/trip-role"
 import { formatAge } from "../lib/live/position/sharing-status"
 import { useCrewPositions } from "../lib/live/use-crew-positions"
 import { useTripChanges } from "../lib/live/use-trip-changes"
@@ -22,7 +21,6 @@ jest.mock("expo-router", () => {
   }
 })
 jest.mock("../lib/db/offline-float-plan", () => ({ loadOfflineCrew: jest.fn() }))
-jest.mock("../lib/db/trip-role", () => ({ isTripLeader: jest.fn() }))
 jest.mock("../lib/live/use-crew-positions", () => ({ useCrewPositions: jest.fn() }))
 jest.mock("../lib/live/use-trip-changes", () => ({ useTripChanges: jest.fn() }))
 // The cards have their own tests; here only what the screen puts on it, and for whom, matters.
@@ -31,14 +29,8 @@ jest.mock("../components/live/sharing-card", () => {
   const { Text } = require("react-native")
   return { SharingCard: ({ tripId }: { tripId: string }) => <Text testID="sharing-card">{tripId}</Text> }
 })
-jest.mock("../components/live/close-day-card", () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { Text } = require("react-native")
-  return { CloseDayCard: ({ tripId }: { tripId: string }) => <Text testID="close-day-card">{tripId}</Text> }
-})
 
 const mockLoadCrew = loadOfflineCrew as jest.Mock
-const mockIsLeader = isTripLeader as jest.Mock
 const mockUseCrewPositions = useCrewPositions as jest.Mock
 const mockUseTripChanges = useTripChanges as jest.Mock
 const mockUseIsFocused = useIsFocused as jest.Mock
@@ -82,7 +74,6 @@ beforeEach(() => {
   jest.clearAllMocks()
   mockUseIsFocused.mockReturnValue(true)
   mockLoadCrew.mockResolvedValue([member("u1", "Ada", "leader"), member("u2", "Bea")])
-  mockIsLeader.mockResolvedValue(false)
   mockUseCrewPositions.mockReturnValue([])
 })
 
@@ -112,21 +103,6 @@ describe("LiveScreen", () => {
     await renderScreen()
 
     expect(mockUseCrewPositions).toHaveBeenLastCalledWith("trip-1", false)
-  })
-
-  it("gives the leader the close-day action, for this trip", async () => {
-    mockIsLeader.mockResolvedValue(true)
-
-    await renderScreen()
-
-    expect((await screen.findByTestId("close-day-card")).props.children).toBe("trip-1")
-  })
-
-  it("gives crew no close-day action", async () => {
-    await renderScreen()
-    await screen.findByText("Ada Paddler")
-
-    expect(screen.queryByTestId("close-day-card")).toBeNull()
   })
 
   it("re-reads the crew when the crew changes, so a member who joined or left shows at once", async () => {
