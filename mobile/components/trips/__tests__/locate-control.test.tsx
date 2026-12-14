@@ -49,6 +49,25 @@ describe("LocateControl", () => {
     expect(Alert.alert).toHaveBeenCalledWith("No position yet", expect.any(String))
   })
 
+  it("shows it is looking until the fix arrives", async () => {
+    let answer: (fix: null) => void = () => {}
+    locate.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+
+    await press()
+    expect(screen.getByTestId("locate-me").props.accessibilityState).toMatchObject({ busy: true })
+
+    await act(async () => answer(null))
+    expect(screen.getByTestId("locate-me").props.accessibilityState).toMatchObject({ busy: false })
+  })
+
+  it("still says something when the failure has no message", async () => {
+    locate.mockRejectedValue("unavailable")
+
+    await press()
+
+    expect(Alert.alert).toHaveBeenCalledWith("Can't locate you", "Please try again.")
+  })
+
   it("shows why the phone cannot be located", async () => {
     locate.mockRejectedValue(new Error("Location is switched off on this phone."))
 

@@ -92,6 +92,23 @@ describe("ProfileScreen", () => {
     expect(getByText("Edit")).toBeTruthy()
   })
 
+  it("lists each certification with the body that awarded it", async () => {
+    mockGetMe.mockResolvedValue({
+      ...ME,
+      certifications: [
+        { id: "cert-1", award: "Sea Kayak Leader", organization: "British Canoeing" },
+        { award: "First aid", organization: "Red Cross" },
+      ],
+    })
+
+    const { findByText, getByText } = await render(<ProfileScreen />, { wrapper: WithCachedSurfaces })
+
+    expect(await findByText("Sea Kayak Leader")).toBeTruthy()
+    expect(getByText("British Canoeing")).toBeTruthy()
+    expect(getByText("First aid")).toBeTruthy()
+    expect(getByText("Red Cross")).toBeTruthy()
+  })
+
   it("changes the profile's visibility", async () => {
     mockSetVisibility.mockResolvedValue({ ...ME, profileIsPublic: false })
 

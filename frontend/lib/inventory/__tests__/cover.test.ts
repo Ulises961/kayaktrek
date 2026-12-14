@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { COVER_CAUTION, coverCandidates, coverCautions } from "../cover"
+import { COVER_CAUTION, coverCandidates, coverCautions, isDocumentRequirement } from "../cover"
 import { GEAR_NATURE, type GearType } from "@/lib/dtos/gear-type"
 import type { Item } from "@/lib/dtos/item"
 import type { TripRequirement } from "@/lib/dtos/inventory"
@@ -116,5 +116,20 @@ describe("coverCautions", () => {
 
   it("cannot call an untyped item the only one of its type", () => {
     expect(coverCautions(throwBag, [throwBag], new Set())).toEqual([])
+  })
+})
+
+describe("isDocumentRequirement", () => {
+  const permits = { ...requirement("09", "Permits / licences", null), category: "travel" }
+
+  it("is paperwork when it is under travel and no gear type fills it", () => {
+    expect(isDocumentRequirement(permits)).toBe(true)
+  })
+
+  it.each([
+    ["typed travel gear", { ...permits, gearType: TOW_LINE }],
+    ["untyped gear elsewhere", { ...permits, category: "safety" }],
+  ])("is not paperwork for %s", (_case, candidate) => {
+    expect(isDocumentRequirement(candidate)).toBe(false)
   })
 })

@@ -282,6 +282,20 @@ describe("LogScreen — offline", () => {
     expect(queryByText("Could not reach the server.")).toBeNull()
   })
 
+  it("fetches the log again on Retry sync", async () => {
+    mockLoadCachedLog.mockResolvedValue(OWN_CACHED)
+    const { findByLabelText, findByText, queryByText } = await render(<LogScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+    await findByText(/Last synced 2 days ago/)
+    mockGetLog.mockResolvedValue(OWN_LOG)
+
+    await fireEvent.press(await findByLabelText("Retry sync"))
+
+    expect(await findByText(OWN_LOG.notes)).toBeTruthy()
+    expect(queryByText(/Last synced/)).toBeNull()
+  })
+
   // M9d WP8: the paddler's own log stays editable at camp; the change is queued.
   it("keeps the pencil on the paddler's own cached log, with the cache's age", async () => {
     mockLoadCachedLog.mockResolvedValue(OWN_CACHED)
@@ -340,5 +354,17 @@ describe("LogScreen — offline", () => {
     const { findByText } = await render(<LogScreen />, { wrapper: WithCachedSurfaces })
 
     expect(await findByText("Could not reach the server.")).toBeTruthy()
+  })
+})
+
+describe("LogScreen — a log with only its date", () => {
+  it("opens the form with the unrecorded fields empty", async () => {
+    mockGetLog.mockResolvedValue({ id: "log-1", userId: ME.userId, date: "2026-06-01" })
+    const { findByLabelText, queryByDisplayValue } = await render(<LogScreen />, { wrapper: WithCachedSurfaces })
+
+    await fireEvent.press(await findByLabelText("Edit log"))
+
+    expect(queryByDisplayValue("null")).toBeNull()
+    expect(queryByDisplayValue("undefined")).toBeNull()
   })
 })

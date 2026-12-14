@@ -107,6 +107,13 @@ describe("currentFix", () => {
     await expect(currentFix()).resolves.toEqual({ latitude: 43.1, longitude: 13.2, accuracyM: 6 })
   })
 
+  it("has no fix to offer when even the recent one cannot be read", async () => {
+    location.getCurrentPositionAsync.mockRejectedValue(new Error("no fix"))
+    location.getLastKnownPositionAsync.mockRejectedValue(new Error("no provider"))
+
+    await expect(currentFix()).resolves.toBeNull()
+  })
+
   it("gives up after a while instead of spinning for ever indoors", async () => {
     jest.useFakeTimers()
     location.getCurrentPositionAsync.mockReturnValue(new Promise(() => undefined))

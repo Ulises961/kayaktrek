@@ -97,6 +97,9 @@ describe("sampleField", () => {
     }
 
     expect(sampleField(oneRow, 1, 0.5)?.[0]).toBeCloseTo(5)
+
+    const oneColumn: VelocityField = { ...oneRow, north: 1, south: 0, west: 1, nx: 1, ny: 2 }
+    expect(sampleField(oneColumn, 0.5, 1)?.[0]).toBeCloseTo(5)
   })
 })
 

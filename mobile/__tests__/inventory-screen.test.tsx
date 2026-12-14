@@ -33,6 +33,8 @@ import {
   queuePackingRemove,
   queuePackingToggle,
 } from "../lib/inventory/offline-inventory"
+import { MUTATION_ENTITY, MUTATION_OPERATION, MUTATION_STATUS } from "../lib/db/mutation-queue"
+import { QueuedChangesContext } from "../lib/network/queued-changes"
 import { useIsOffline } from "../lib/network/use-is-offline"
 
 // Extends jest.setup.ts's global Stack.Screen stub rather than replacing the module —
@@ -903,5 +905,166 @@ describe("InventoryScreen — offline kit and gear", () => {
     await fireEvent.press(getByText("My kit"))
 
     expect(await findByText("Could not reach the server.")).toBeTruthy()
+  })
+})
+
+describe("InventoryScreen — what the server refuses", () => {
+  it("keeps the typed name and says why when a requirement cannot be added", async () => {
+    mockGetGearTypes.mockResolvedValue([PADDLE, TOW_LINE, PFD])
+    mockGetTrip.mockResolvedValue({ id: "trip-1", inventory: { id: "inv-1", requirements: [] } })
+    mockAddRequirement.mockRejectedValue(new Error("This trip is over."))
+    const { findByText, getByText, getByPlaceholderText } = await render(<InventoryScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+    await waitFor(() => expect(mockGetGearTypes).toHaveBeenCalled())
+
+    await fireEvent.changeText(getByPlaceholderText("Add a requirement"), "Tow line")
+    await fireEvent.press(getByText("Add"))
+
+    expect(await findByText("This trip is over.")).toBeTruthy()
+    expect(getByPlaceholderText("Add a requirement").props.value).toBe("Tow line")
+  })
+
+  it("adds nothing when the name turns out to be personal gear the server already knows", async () => {
+    // The phone's list is behind: the server answers with the existing personal type.
+    mockGetGearTypes.mockResolvedValue([PADDLE])
+    mockGetTrip.mockResolvedValue({ id: "trip-1", inventory: { id: "inv-1", requirements: [] } })
+    mockCreateGearType.mockResolvedValue({ id: "type-helmet", slug: "helmet", name: "Helmet", nature: "personal" })
+    const { findByText, getByText, getByPlaceholderText } = await render(<InventoryScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+    await waitFor(() => expect(mockGetGearTypes).toHaveBeenCalled())
+
+    await fireEvent.changeText(getByPlaceholderText("Add a requirement"), "Helmet")
+    await fireEvent.press(getByText("Add"))
+
+    expect(await findByText(/Helmet is personal gear/)).toBeTruthy()
+    expect(mockAddRequirement).not.toHaveBeenCalled()
+  })
+})
+
+describe("InventoryScreen — adding from the keyboard or the full list", () => {
+  async function open() {
+    mockGetGearTypes.mockResolvedValue([PADDLE, TOW_LINE, PFD])
+    mockGetTrip.mockResolvedValue({ id: "trip-1", inventory: { id: "inv-1", requirements: [] } })
+    mockAddRequirement.mockResolvedValue({ id: "req-new", name: "Sea anchor", status: "needed" })
+    const screen = await render(<InventoryScreen />, { wrapper: WithCachedSurfaces })
+    await waitFor(() => expect(mockGetGearTypes).toHaveBeenCalled())
+    return screen
+  }
+
+  it("adds on the keyboard's submit key", async () => {
+    const { getByPlaceholderText } = await open()
+
+    await fireEvent.changeText(getByPlaceholderText("Add a requirement"), "Tow line")
+    await fireEvent(getByPlaceholderText("Add a requirement"), "submitEditing")
+
+    await waitFor(() =>
+      expect(mockAddRequirement).toHaveBeenCalledWith("inv-1", { name: "Tow line", gearTypeId: TOW_LINE.id }),
+    )
+  })
+
+  it("ignores the submit key while the name is personal gear", async () => {
+    const { getByPlaceholderText } = await open()
+
+    await fireEvent.changeText(getByPlaceholderText("Add a requirement"), PFD.name)
+    await fireEvent(getByPlaceholderText("Add a requirement"), "submitEditing")
+
+    expect(mockCreateGearType).not.toHaveBeenCalled()
+    expect(mockAddRequirement).not.toHaveBeenCalled()
+  })
+
+  it("lets an existing type be picked for a name that matches none", async () => {
+    const { getByText, getByLabelText, getByPlaceholderText } = await open()
+    await fireEvent.changeText(getByPlaceholderText("Add a requirement"), "Sea anchor")
+
+    await fireEvent.press(getByLabelText("Requirement type"))
+    await fireEvent.press(getByText("Paddle"))
+    await fireEvent.press(getByText("Add"))
+
+    await waitFor(() =>
+      expect(mockAddRequirement).toHaveBeenCalledWith("inv-1", { name: "Sea anchor", gearTypeId: PADDLE.id }),
+    )
+    expect(mockCreateGearType).not.toHaveBeenCalled()
+  })
+})
+
+describe("InventoryScreen — typing an old requirement from the full list", () => {
+  const UNTYPED = { ...NEEDED_REQUIREMENT, id: "req-old", name: "Group tow line", gearType: null }
+  const OTHER_UNTYPED = { ...NEEDED_REQUIREMENT, id: "req-other", name: "Something else", gearType: null }
+
+  it("sets a type the name did not suggest, on that requirement only", async () => {
+    mockGetGearTypes.mockResolvedValue([PADDLE, TOW_LINE, PFD])
+    mockGetTrip.mockResolvedValue({
+      id: "trip-1",
+      inventory: { id: "inv-1", requirements: [UNTYPED, OTHER_UNTYPED] },
+    })
+    mockSetType.mockResolvedValue({ ...UNTYPED, gearType: PADDLE })
+    const { findByText, getByText, getByLabelText, queryByLabelText } = await render(<InventoryScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+    await findByText("Group tow line")
+
+    await fireEvent.press(getByLabelText("Type of Group tow line"))
+    await fireEvent.press(getByText("Paddle"))
+
+    await waitFor(() => expect(mockSetType).toHaveBeenCalledWith("inv-1", "req-old", PADDLE.id))
+    expect(await findByText("Bring my Spare paddle")).toBeTruthy()
+    expect(queryByLabelText("Type of Group tow line")).toBeNull()
+    expect(getByLabelText("Type of Something else")).toBeTruthy()
+  })
+})
+
+describe("InventoryScreen — covering not sent yet", () => {
+  const dismiss = jest.fn(async () => undefined)
+
+  function queued(entityId: string, itemId: string) {
+    return {
+      mutationId: `mutation-${entityId}`,
+      entityType: MUTATION_ENTITY.CONTRIBUTION,
+      operation: MUTATION_OPERATION.CREATE,
+      entityId,
+      payload: { tripId: "trip-1", itemId },
+      deviceTimestamp: new Date().toISOString(),
+      status: MUTATION_STATUS.PENDING,
+      reason: null,
+    }
+  }
+
+  function open(pending: ReturnType<typeof queued>[], requirements: object[]) {
+    mockGetTrip.mockResolvedValue({ id: "trip-1", inventory: { id: "inv-1", requirements } })
+    return render(
+      <QueuedChangesContext.Provider value={{ pending, rejected: [], dismiss, discardAll: async () => undefined }}>
+        <InventoryScreen />
+      </QueuedChangesContext.Provider>,
+      { wrapper: WithCachedSurfaces },
+    )
+  }
+
+  beforeEach(() => dismiss.mockClear())
+
+  it("says what is on its way, and undoes it", async () => {
+    const { findByText, getByText, queryByText } = await open([queued("req-1", "item-1")], [NEEDED_REQUIREMENT])
+
+    expect(await findByText("You're bringing Spare paddle (not sent yet)")).toBeTruthy()
+    expect(queryByText("Bring my Spare paddle")).toBeNull()
+
+    await fireEvent.press(getByText("Undo"))
+
+    expect(dismiss).toHaveBeenCalledWith("mutation-req-1")
+  })
+
+  it("still says so when the item is no longer in the closet", async () => {
+    const { findByText } = await open([queued("req-1", "item-gone")], [NEEDED_REQUIREMENT])
+
+    expect(await findByText("You're bringing an item (not sent yet)")).toBeTruthy()
+  })
+
+  it("does not offer the same item for a second requirement", async () => {
+    const SECOND = { ...NEEDED_REQUIREMENT, id: "req-9", name: "Second spare" }
+    const { findByText, queryByText } = await open([queued("req-1", "item-1")], [NEEDED_REQUIREMENT, SECOND])
+
+    expect(await findByText("Second spare")).toBeTruthy()
+    expect(queryByText("Bring my Spare paddle")).toBeNull()
   })
 })
