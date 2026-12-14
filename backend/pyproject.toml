@@ -32,7 +32,7 @@ dependencies = [
     "gunicorn",
     "boto3",
     "python-magic",
-    "cryptography>=50.0.2",
+    "cryptography>=51.0.1",
     "gpxpy",
     "defusedxml",
     "shapely",
