@@ -2,6 +2,7 @@ import { Stack as RouterStack, useRouter } from "expo-router"
 import { useEffect, useState } from "react"
 
 import type { GearType } from "@shared/dtos/gear-type"
+import { ITEM_STATUS } from "@shared/dtos/item"
 import type { ItemCategory } from "@shared/dtos/item-category"
 
 import { GearTypePicker } from "@mobile/components/inventory/gear-type-picker"
@@ -49,6 +50,8 @@ export default function NewGearScreen() {
         name: name.trim(),
         categoryId: gearType ? null : categoryId,
         gearTypeId: gearType?.id ?? null,
+        // The paddler's own closet: unless it is owned it can neither cover nor be packed.
+        status: ITEM_STATUS.OWNED,
       })
       router.back()
     } catch (err) {

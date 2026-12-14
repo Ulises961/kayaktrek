@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { ActivityIndicator, Alert, RefreshControl, ScrollView } from "react-native"
 
 import type { GearType } from "@shared/dtos/gear-type"
-import type { Item } from "@shared/dtos/item"
+import { ITEM_STATUS, type Item } from "@shared/dtos/item"
 import { nameSaysGearType } from "@shared/inventory/format"
 import { lightTokens } from "@shared/tokens"
 
@@ -26,6 +26,7 @@ import {
   deleteItem,
   getGearTypes,
   getMyItems,
+  markItemOwned,
   setDefaultPack,
   setItemGearType,
 } from "@mobile/lib/inventory/actions"
@@ -49,6 +50,12 @@ function toItem(gear: GearCardData): Item {
       : null,
     gearType: gear.gearType,
   } as Item
+}
+
+// The type is read beside the name, unless the name already says it: "Spare paddle" is a Paddle.
+function typeControlText(item: Item): string {
+  if (!item.gearType) return "Set type"
+  return nameSaysGearType(item.name, item.gearType.name) ? "Change type" : item.gearType.name
 }
 
 // A cached item keeps its type's slug, not its id, so the picker finds the chosen type by slug.
@@ -181,6 +188,20 @@ export default function GearScreen() {
     setBusyId(item.id)
     try {
       await setDefaultPack(item.id, !item.defaultPack)
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update gear.")
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function markOwned(item: Item) {
+    if (!item.id || isOffline) return
+    setBusyId(item.id)
+    setError(null)
+    try {
+      await markItemOwned(item.id)
       await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update gear.")
@@ -333,22 +354,20 @@ export default function GearScreen() {
                         <Text className="text-sm font-medium" numberOfLines={1}>
                           {item.name}
                         </Text>
-                        {/* What it is (M44), which decides the requirement it can cover. Left
-                            out where the name already says it: "Spare paddle" is a Paddle. */}
-                        {!(item.gearType && nameSaysGearType(item.name, item.gearType.name)) && (
-                          <GearTypePicker
-                            inline
-                            gearTypes={gearTypes}
-                            value={chosenTypeId(item, gearTypes)}
-                            onChange={(gearType) => void changeGearType(item, gearType)}
-                            disabled={isOffline || busyId === item.id}
-                            label={
-                              item.gearType
-                                ? `Change the type of ${item.name}`
-                                : `Set the type of ${item.name}`
-                            }
-                          />
-                        )}
+                        {/* What it is (M44), which decides the requirement it can cover. */}
+                        <GearTypePicker
+                          inline
+                          inlineText={typeControlText(item)}
+                          gearTypes={gearTypes}
+                          value={chosenTypeId(item, gearTypes)}
+                          onChange={(gearType) => void changeGearType(item, gearType)}
+                          disabled={isOffline || busyId === item.id}
+                          label={
+                            item.gearType
+                              ? `Change the type of ${item.name}`
+                              : `Set the type of ${item.name}`
+                          }
+                        />
                       </Stack>
                       <Button
                         variant="ghost"
@@ -364,28 +383,38 @@ export default function GearScreen() {
                     {/* M10's cross-trip personalisation, and the only thing on this
                         screen that changes what a future trip looks like — so it is a
                         labelled control rather than a bare icon. */}
-                    <Chip
-                      active={!!item.defaultPack}
-                      disabled={isOffline || busyId === item.id}
-                      onPress={() => void toggleDefault(item)}
-                      testID={`default-pack-${item.id}`}
-                      className="self-start"
-                    >
-                      <Row className="items-center gap-1.5">
-                        {item.defaultPack && (
-                          <CheckIcon size={12} color={lightTokens.primaryForeground} />
-                        )}
-                        <Text
-                          className={
-                            item.defaultPack
-                              ? "text-sm text-primary-foreground"
-                              : "text-sm text-foreground"
-                          }
+                    <Row className="flex-wrap gap-2">
+                      <Chip
+                        active={!!item.defaultPack}
+                        disabled={isOffline || busyId === item.id}
+                        onPress={() => void toggleDefault(item)}
+                        testID={`default-pack-${item.id}`}
+                      >
+                        <Row className="items-center gap-1.5">
+                          {item.defaultPack && (
+                            <CheckIcon size={12} color={lightTokens.primaryForeground} />
+                          )}
+                          <Text
+                            className={
+                              item.defaultPack
+                                ? "text-sm text-primary-foreground"
+                                : "text-sm text-foreground"
+                            }
+                          >
+                            Pack by default
+                          </Text>
+                        </Row>
+                      </Chip>
+                      {item.status !== ITEM_STATUS.OWNED && (
+                        <Chip
+                          disabled={isOffline || busyId === item.id}
+                          onPress={() => void markOwned(item)}
+                          testID={`own-${item.id}`}
                         >
-                          Pack by default
-                        </Text>
-                      </Row>
-                    </Chip>
+                          I have this
+                        </Chip>
+                      )}
+                    </Row>
                   </ListGroupRow>
                 ))}
               </ListGroup>

@@ -1,6 +1,6 @@
-import { Link, Stack as RouterStack, useLocalSearchParams } from "expo-router"
+import { Link, Stack as RouterStack, useFocusEffect, useLocalSearchParams } from "expo-router"
 import { PackageCheckIcon, PackageIcon } from "lucide-react-native"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import { Alert, ScrollView } from "react-native"
 
 import type { GearType } from "@shared/dtos/gear-type"
@@ -215,21 +215,16 @@ export default function InventoryScreen() {
       change.payload.tripId === id,
   )
 
-  useEffect(() => {
-    void load()
-  }, [load])
-
-  useEffect(() => {
-    void loadGear()
-  }, [loadGear])
-
-  // Loaded on mount, not on first tab press. The kit used to be fetched only
-  // when its tab was opened, which made its cache lazy too: a device that never
-  // tapped "My kit" while connected had nothing to show once it went offline —
-  // and "did I pack the spare paddle" is asked at the put-in, not at home.
-  useEffect(() => {
-    void loadKit()
-  }, [loadKit])
+  // On focus, not only on mount: gear added or typed on the Gear screen has to count on return.
+  // The kit loads here too rather than on first tab press, so that its cache is filled for a
+  // paddler who only reads it once offline, at the put-in.
+  useFocusEffect(
+    useCallback(() => {
+      void load()
+      void loadGear()
+      void loadKit()
+    }, [load, loadGear, loadKit]),
+  )
 
   // Someone else changed the trip's requirements, a contribution, or the crew who cover
   // them (M36). The paddler's own gear closet is not trip-scoped, so it is left alone.
@@ -491,6 +486,19 @@ export default function InventoryScreen() {
                 (change) => change.entityId === requirement.id,
               )
               const candidates = candidatesFor(requirement)
+              const offer = queuedContribution
+                ? "queued"
+                : myContribution
+                  ? "mine"
+                  : isDocumentRequirement(requirement)
+                    ? "document"
+                    : !requirement.gearType
+                      ? "untyped"
+                      : candidates.length === 0
+                        ? "none"
+                        : candidates.length === 1
+                          ? "one"
+                          : "several"
               return (
                 <Card key={requirement.id}>
                   <CardHeader>
@@ -520,7 +528,33 @@ export default function InventoryScreen() {
                         ))}
                       </Stack>
                     )}
-                    <Row className="gap-2">
+                    {queuedContribution && (
+                      <Text className="text-xs text-muted-foreground">
+                        {`You're bringing ${
+                          myItems.find((item) => item.id === queuedContribution.payload.itemId)?.name ??
+                          "an item"
+                        } (not sent yet)`}
+                      </Text>
+                    )}
+                    {offer === "document" && (
+                      <Text className="text-sm text-muted-foreground">
+                        Paperwork is kept under Logistics.
+                      </Text>
+                    )}
+                    {offer === "untyped" && (
+                      <SetRequirementType
+                        requirementName={requirement.name ?? ""}
+                        gearTypes={gearTypes}
+                        disabled={isOffline || busyId === requirement.id}
+                        onSet={(gearType) => void handleSetType(requirement, gearType)}
+                      />
+                    )}
+                    {offer === "none" && (
+                      <Text className="text-sm text-muted-foreground">
+                        {`You have no ${gearTypeNoun(requirement.gearType?.name ?? "item")} to bring.`}
+                      </Text>
+                    )}
+                    <Row className="flex-wrap gap-2" testID={`requirement-actions-${requirement.id}`}>
                       {requirement.proposedBy?.user?.id === userId && (
                         <Button
                           size="sm"
@@ -531,24 +565,16 @@ export default function InventoryScreen() {
                           Remove
                         </Button>
                       )}
-                      {queuedContribution ? (
-                        <Stack className="flex-1 gap-1">
-                          <Text className="text-xs text-muted-foreground">
-                            {`You're bringing ${
-                              myItems.find((item) => item.id === queuedContribution.payload.itemId)?.name ??
-                              "an item"
-                            } (not sent yet)`}
-                          </Text>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="self-start"
-                            onPress={() => void dismiss(queuedContribution.mutationId)}
-                          >
-                            Undo
-                          </Button>
-                        </Stack>
-                      ) : myContribution ? (
+                      {queuedContribution && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onPress={() => void dismiss(queuedContribution.mutationId)}
+                        >
+                          Undo
+                        </Button>
+                      )}
+                      {offer === "mine" && (
                         <Button
                           size="sm"
                           variant="outline"
@@ -557,19 +583,9 @@ export default function InventoryScreen() {
                         >
                           Withdraw
                         </Button>
-                      ) : isDocumentRequirement(requirement) ? (
-                        <Text className="flex-1 text-sm text-muted-foreground">
-                          Paperwork is kept under Logistics.
-                        </Text>
-                      ) : !requirement.gearType ? (
-                        <SetRequirementType
-                          requirementName={requirement.name ?? ""}
-                          gearTypes={gearTypes}
-                          disabled={isOffline || busyId === requirement.id}
-                          onSet={(gearType) => void handleSetType(requirement, gearType)}
-                        />
-                      ) : candidates.length === 1 ? (
-                        // One item can fill it: one tap.
+                      )}
+                      {/* One item can fill it: one tap. */}
+                      {offer === "one" && (
                         <Button
                           size="sm"
                           disabled={busyId === requirement.id}
@@ -577,7 +593,8 @@ export default function InventoryScreen() {
                         >
                           {`Bring my ${candidates[0].name}`}
                         </Button>
-                      ) : candidates.length > 1 ? (
+                      )}
+                      {offer === "several" && (
                         <Button
                           size="sm"
                           disabled={busyId === requirement.id}
@@ -587,17 +604,13 @@ export default function InventoryScreen() {
                         >
                           Cover
                         </Button>
-                      ) : (
-                        <Stack className="flex-1 gap-1">
-                          <Text className="text-sm text-muted-foreground">
-                            {`You have no ${gearTypeNoun(requirement.gearType.name)} to bring.`}
-                          </Text>
-                          <Link href="/gear" asChild>
-                            <Button size="sm" variant="outline" className="self-start">
-                              Add one in Gear
-                            </Button>
-                          </Link>
-                        </Stack>
+                      )}
+                      {offer === "none" && (
+                        <Link href="/gear" asChild>
+                          <Button size="sm" variant="outline">
+                            Add one in Gear
+                          </Button>
+                        </Link>
                       )}
                     </Row>
                     {coveringId === requirement.id && candidates.length > 1 && (

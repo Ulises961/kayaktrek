@@ -1,9 +1,11 @@
+import { ITEM_STATUS } from "@shared/dtos/item"
 import { apiDelete, apiGet, apiPatch, apiPost } from "../../api/client"
 import {
   addRequirement,
   contributeItem,
   createGearType,
   createItem,
+  markItemOwned,
   getGearTypes,
   getMyItems,
   removeRequirement,
@@ -176,5 +178,13 @@ describe("unclaimRequirement", () => {
     expect(mockApiDelete).toHaveBeenCalledWith(
       "/api/inventory/inv-1/requirements/req-1/contribute",
     )
+  })
+})
+
+describe("markItemOwned", () => {
+  it("promotes the item to owned", async () => {
+    await markItemOwned("item-1")
+
+    expect(mockApiPatch).toHaveBeenCalledWith("/api/item/item-1", { status: ITEM_STATUS.OWNED })
   })
 })

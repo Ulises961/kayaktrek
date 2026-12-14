@@ -4,7 +4,7 @@ import {
   type GearNature,
   type GearType,
 } from "@shared/dtos/gear-type"
-import { ItemSchema, type Item } from "@shared/dtos/item"
+import { ITEM_STATUS, ItemSchema, type Item } from "@shared/dtos/item"
 import { ItemCategoriesSchema, type ItemCategory } from "@shared/dtos/item-category"
 import { TripRequirementSchema, type TripRequirement } from "@shared/dtos/inventory"
 
@@ -111,6 +111,11 @@ export async function createItem(input: {
     gearTypeId: input.gearTypeId ?? null,
     status: input.status ?? null,
   })
+}
+
+// Only owned gear can cover a requirement or go on a kit.
+export async function markItemOwned(itemId: string): Promise<void> {
+  await apiPatch(`/api/item/${itemId}`, { status: ITEM_STATUS.OWNED })
 }
 
 // M10's cross-trip personalisation: an item flagged `defaultPack` is auto-suggested

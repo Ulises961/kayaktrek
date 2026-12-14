@@ -1,4 +1,5 @@
-import { fireEvent, render, waitFor } from "@testing-library/react-native"
+import { ITEM_STATUS } from "@shared/dtos/item"
+import { fireEvent, render, waitFor, act, within } from "@testing-library/react-native"
 
 import { WithCachedSurfaces } from "../test-utils/cached-surfaces"
 import { Alert } from "react-native"
@@ -37,6 +38,7 @@ import { useIsOffline } from "../lib/network/use-is-offline"
 // Extends jest.setup.ts's global Stack.Screen stub rather than replacing the module —
 // this screen also needs useLocalSearchParams, which no other screen test has needed
 // yet (M9b's map/float-plan screens have no tests, per the conventions doc's M9b entry).
+const mockFocus: { effect: null | (() => void) } = { effect: null }
 jest.mock("expo-router", () => {
   const actual = jest.requireActual("expo-router")
   return {
@@ -44,6 +46,11 @@ jest.mock("expo-router", () => {
     Stack: Object.assign(actual.Stack, { Screen: () => null }),
     useLocalSearchParams: () => ({ id: "trip-1" }),
     useIsFocused: () => true,
+    // Runs like a mount effect; a test calls `mockFocus.effect` to come back to the screen.
+    useFocusEffect: (effect: () => void) => {
+      mockFocus.effect = effect
+      jest.requireActual("react").useEffect(effect, [effect])
+    },
   }
 })
 jest.mock("../lib/trips/actions", () => ({
@@ -712,6 +719,38 @@ describe("InventoryScreen — requirements without a type", () => {
     expect(await findByText("Paperwork is kept under Logistics.")).toBeTruthy()
     expect(queryByText("Cover")).toBeNull()
     expect(queryByText("Other type")).toBeNull()
+  })
+})
+
+describe("InventoryScreen — a requirement nothing of mine can fill", () => {
+  const NEEDS_TOW = { ...NEEDED_REQUIREMENT, name: "Group tow line", gearType: TOW_LINE }
+
+  function open() {
+    mockGetGearTypes.mockResolvedValue([PADDLE, TOW_LINE, PFD])
+    mockGetTrip.mockResolvedValue({ id: "trip-1", inventory: { id: "inv-1", requirements: [NEEDS_TOW] } })
+    mockGetMyItems.mockResolvedValue([])
+    return render(<InventoryScreen />, { wrapper: WithCachedSurfaces })
+  }
+
+  it("says so above the buttons, not squeezed beside one of them", async () => {
+    const { findByText, getByTestId } = await open()
+    await findByText("You have no tow line to bring.")
+
+    const buttons = within(getByTestId(`requirement-actions-${NEEDS_TOW.id}`))
+    expect(buttons.getByText("Remove")).toBeTruthy()
+    expect(buttons.getByText("Add one in Gear")).toBeTruthy()
+    expect(buttons.queryByText("You have no tow line to bring.")).toBeNull()
+  })
+
+  it("takes the gear added meanwhile, once the screen is back in view", async () => {
+    const { findByText, queryByText } = await open()
+    await findByText("You have no tow line to bring.")
+
+    mockGetMyItems.mockResolvedValue([{ id: "item-t", name: "Tow line 10mt", status: ITEM_STATUS.OWNED, gearType: TOW_LINE }])
+    await act(async () => mockFocus.effect?.())
+
+    expect(await findByText("Bring my Tow line 10mt")).toBeTruthy()
+    expect(queryByText("You have no tow line to bring.")).toBeNull()
   })
 })
 

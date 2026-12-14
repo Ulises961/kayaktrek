@@ -1,3 +1,4 @@
+import { ITEM_STATUS } from "@shared/dtos/item"
 import { fireEvent, render, waitFor } from "@testing-library/react-native"
 
 import { WithCachedSurfaces } from "../test-utils/cached-surfaces"
@@ -10,6 +11,7 @@ import {
   getGearTypes,
   getItemCategories,
   getMyItems,
+  markItemOwned,
   setDefaultPack,
   setItemGearType,
 } from "../lib/inventory/actions"
@@ -21,6 +23,7 @@ jest.mock("../lib/inventory/actions", () => ({
   getGearTypes: jest.fn(),
   createGearType: jest.fn(),
   setItemGearType: jest.fn(),
+  markItemOwned: jest.fn(),
   createItem: jest.fn(),
   setDefaultPack: jest.fn(),
   deleteItem: jest.fn(),
@@ -40,6 +43,7 @@ const mockGetCategories = getItemCategories as jest.Mock
 const mockGetGearTypes = getGearTypes as jest.Mock
 const mockSetGearType = setItemGearType as jest.Mock
 const mockSetDefault = setDefaultPack as jest.Mock
+const mockMarkOwned = markItemOwned as jest.Mock
 const mockDelete = deleteItem as jest.Mock
 const mockLoadGearCache = loadGearCache as jest.Mock
 const mockSaveGearCache = saveGearCache as jest.Mock
@@ -246,15 +250,21 @@ describe("GearScreen", () => {
       await waitFor(() => expect(mockGetItems).toHaveBeenCalledTimes(2))
     })
 
-    it("shows nothing about the type when the name already says it", async () => {
+    it("offers to change the type without repeating one the name already says", async () => {
       mockGetItems.mockResolvedValue([{ ...PADDLE, name: "Spare paddle" }])
-      const { findByText, queryByLabelText, queryByText } = await render(<GearScreen />, {
+      mockSetGearType.mockResolvedValue(undefined)
+      const { findByLabelText, getByText, queryByText } = await render(<GearScreen />, {
         wrapper: WithCachedSurfaces,
       })
 
-      await findByText("Spare paddle")
-      expect(queryByLabelText("Change the type of Spare paddle")).toBeNull()
+      const change = await findByLabelText("Change the type of Spare paddle")
+      expect(change).toHaveTextContent("Change type")
       expect(queryByText(PADDLE_TYPE.name)).toBeNull()
+
+      await fireEvent.press(change)
+      await fireEvent.press(getByText("No type"))
+
+      await waitFor(() => expect(mockSetGearType).toHaveBeenCalledWith(PADDLE.id, null))
     })
 
     it("asks an untyped item to be typed, and shows the server's refusal", async () => {
@@ -278,6 +288,49 @@ describe("GearScreen", () => {
       const { findByLabelText } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
 
       expect(await findByLabelText(`Change the type of ${PADDLE.name}`)).toBeDisabled()
+    })
+  })
+
+  // Only owned gear can cover a requirement or go on a kit.
+  describe("owning an item", () => {
+    const UNOWNED = { ...TENT, status: null }
+
+    it("marks an item the paddler has", async () => {
+      mockGetItems.mockResolvedValue([UNOWNED])
+      mockMarkOwned.mockResolvedValue(undefined)
+      const { findByText } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
+
+      await fireEvent.press(await findByText("I have this"))
+
+      await waitFor(() => expect(mockMarkOwned).toHaveBeenCalledWith(TENT.id))
+      await waitFor(() => expect(mockGetItems).toHaveBeenCalledTimes(2))
+    })
+
+    it("asks nothing about an item already owned", async () => {
+      mockGetItems.mockResolvedValue([{ ...TENT, status: ITEM_STATUS.OWNED }])
+      const { findByText, queryByText } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
+
+      await findByText(TENT.name)
+      expect(queryByText("I have this")).toBeNull()
+    })
+
+    it("says why when it cannot be saved", async () => {
+      mockGetItems.mockResolvedValue([UNOWNED])
+      mockMarkOwned.mockRejectedValue(new Error("Could not reach the server."))
+      const { findByText } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
+
+      await fireEvent.press(await findByText("I have this"))
+
+      expect(await findByText("Could not reach the server.")).toBeTruthy()
+    })
+
+    it("cannot be marked offline", async () => {
+      mockUseIsOffline.mockReturnValue(true)
+      mockGetItems.mockResolvedValue([UNOWNED])
+      const { findByText, getByText } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
+      await findByText(TENT.name)
+
+      expect(getByText("I have this")).toBeDisabled()
     })
   })
 

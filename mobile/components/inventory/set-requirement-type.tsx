@@ -23,7 +23,7 @@ export function SetRequirementType({
     return <Text className="text-sm text-muted-foreground">Set what it needs when you are back online.</Text>
   }
   return (
-    <Stack className="flex-1 gap-1">
+    <Stack className="gap-1">
       <Text className="text-sm text-muted-foreground">What is needed here?</Text>
       <Row className="flex-wrap items-center gap-2">
         <GearTypeSuggestions suggestions={closestGearTypes(requirementName, gearTypes)} onPick={onSet} />
@@ -33,7 +33,7 @@ export function SetRequirementType({
           onChange={(gearType) => gearType && onSet(gearType)}
           shareableOnly
           inline
-          placeholder="Other type"
+          inlineText="Other type"
           label={`Type of ${requirementName}`}
         />
       </Row>

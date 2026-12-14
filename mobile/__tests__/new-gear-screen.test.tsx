@@ -1,3 +1,4 @@
+import { ITEM_STATUS } from "@shared/dtos/item"
 import { fireEvent, render, waitFor } from "@testing-library/react-native"
 
 import { WithCachedSurfaces } from "../test-utils/cached-surfaces"
@@ -55,6 +56,7 @@ describe("NewGearScreen", () => {
         name: "Hammock",
         categoryId: CAMPING.id,
         gearTypeId: null,
+        status: ITEM_STATUS.OWNED,
       }),
     )
     expect(mockBack).toHaveBeenCalledTimes(1)
@@ -80,6 +82,7 @@ describe("NewGearScreen", () => {
         name: "Kokatat drysuit",
         categoryId: null,
         gearTypeId: DRYSUIT_TYPE.id,
+        status: ITEM_STATUS.OWNED,
       }),
     )
   })

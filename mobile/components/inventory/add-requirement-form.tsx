@@ -109,7 +109,7 @@ export function AddRequirementForm({
             onChange={(gearType) => gearType && pick(gearType)}
             shareableOnly
             inline
-            placeholder="Pick an existing one"
+            inlineText="Pick an existing one"
             disabled={disabled}
             label="Requirement type"
           />
