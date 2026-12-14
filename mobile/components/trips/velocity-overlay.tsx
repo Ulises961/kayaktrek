@@ -3,9 +3,9 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from "react"
 import { StyleSheet } from "react-native"
 import { useSharedValue } from "react-native-reanimated"
 
-import type { Particle } from "../../lib/weather/advection"
-import type { MapViewState } from "../../lib/map/project-lng-lat"
-import { VIEW_SETTLE_MS, viewChanged } from "../../lib/map/view-change"
+import type { Particle } from "@shared/weather/advection"
+import type { MapViewState } from "@shared/map/project-lng-lat"
+import { VIEW_SETTLE_MS, viewChanged } from "@shared/map/view-change"
 import {
   advanceFrame,
   AREA_PADDING_PX,
@@ -13,13 +13,13 @@ import {
   particleCountFor,
   particleCountForForecast,
   seedParticles,
-} from "../../lib/weather/velocity-frame"
+} from "@shared/weather/velocity-frame"
 import type { VelocityField } from "../../lib/weather/velocity"
 
 // M35: the animated wind field, drawn as comets over the map: a round head with a tail that
 // narrows and fades behind it. Particles live in
 // longitude/latitude and are projected locally every frame from the map's own view state
-// (lib/map/project-lng-lat.ts). Swell is not drawn here: it has its own renderer
+// (@shared/map/project-lng-lat). Swell is not drawn here: it has its own renderer
 // (swell-overlay.tsx), and the dashed ring that marks the forecast area is forecast-ring.tsx.
 //
 // While the map is being zoomed or panned the trails are taken away, and put back only

@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import type { VelocityField } from "@shared/weather/velocity-field"
+
 import { apiGet } from "../api/client"
 
 // The wind-vectors / wave-vectors endpoints (backend/Resources/sea_resource.py)
@@ -37,18 +39,7 @@ const VelocityResponseSchema = z.object({
 const EASTWARD = 2
 const NORTHWARD = 3
 
-export type VelocityField = {
-  /** North-west corner, degrees. */
-  north: number
-  west: number
-  south: number
-  east: number
-  nx: number
-  ny: number
-  /** Eastward (u) and northward (v) components in m/s, row-major from the NW corner; null = masked. */
-  u: (number | null)[]
-  v: (number | null)[]
-}
+export type { VelocityField }
 
 async function fetchVectors(dayId: string, hour: number, endpoint: string): Promise<VelocityField | null> {
   const raw = await apiGet<unknown>(`/api/day/${dayId}/${endpoint}?hour=${hour}`)

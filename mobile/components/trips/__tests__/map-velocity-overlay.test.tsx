@@ -7,7 +7,7 @@ import { formatTimeAgo } from "@shared/utils/date";
 import { WIND_SPEED_COLORS, windLegendLabels, windSpeedColor } from "@shared/weather/wind-scale";
 
 import type { VelocityField } from "@mobile/lib/weather/velocity";
-import { meanSpeed } from "@mobile/lib/weather/velocity-frame";
+import { meanSpeed } from "@shared/weather/velocity-frame";
 import { useHasCachedVelocity } from "@mobile/lib/weather/use-has-cached-velocity";
 import { useVelocityField } from "@mobile/lib/weather/use-velocity-field";
 

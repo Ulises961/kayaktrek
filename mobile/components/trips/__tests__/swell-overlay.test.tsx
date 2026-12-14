@@ -1,9 +1,9 @@
 import { act, render } from "@testing-library/react-native";
 import type { RefObject } from "react";
 
-import type { MapViewState } from "@mobile/lib/map/project-lng-lat";
-import { VIEW_SETTLE_MS } from "@mobile/lib/map/view-change";
-import { SWELL_STEP_SECONDS, SWELL_STEPS } from "@mobile/lib/weather/swell-dashes";
+import type { MapViewState } from "@shared/map/project-lng-lat";
+import { VIEW_SETTLE_MS } from "@shared/map/view-change";
+import { SWELL_STEP_SECONDS, SWELL_STEPS } from "@shared/weather/swell-dashes";
 import type { VelocityField } from "@mobile/lib/weather/velocity";
 
 import {

@@ -69,7 +69,7 @@ import {
   movePointByDrag,
 } from "@mobile/lib/itinerary/route-edits";
 import { boundsOf } from "@mobile/lib/map/bounds";
-import type { MapViewState } from "@mobile/lib/map/project-lng-lat";
+import type { MapViewState } from "@shared/map/project-lng-lat";
 import { MAP_STYLE } from "@mobile/lib/map/tiles";
 import { getTrip } from "@mobile/lib/trips/actions";
 import { uuidv7 } from "@mobile/lib/uuid";

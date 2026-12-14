@@ -1,4 +1,4 @@
-import type { VelocityField } from "./velocity"
+import type { VelocityField } from "./velocity-field"
 
 // Pure advection math for the mobile velocity overlay (M35 WP2) — no
 // platform/frontend dependency, so this can move to @shared later. The
@@ -26,7 +26,14 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
 }
 
-function bilerp(v00: number, v10: number, v01: number, v11: number, tx: number, ty: number): number {
+function bilerp(
+  v00: number,
+  v10: number,
+  v01: number,
+  v11: number,
+  tx: number,
+  ty: number,
+): number {
   const top = v00 + (v10 - v00) * tx
   const bottom = v01 + (v11 - v01) * tx
   return top + (bottom - top) * ty
@@ -37,15 +44,21 @@ function bilerp(v00: number, v10: number, v01: number, v11: number, tx: number, 
  * bounding box, or if any of the four grid points surrounding the
  * coordinate is masked (land, for waves).
  */
-export function sampleField(field: VelocityField, latitude: number, longitude: number): [number, number] | null {
+export function sampleField(
+  field: VelocityField,
+  latitude: number,
+  longitude: number,
+): [number, number] | null {
   const { north, south, west, east, nx, ny, u, v } = field
   if (latitude > north || latitude < south || longitude < west || longitude > east) return null
 
   const lonSpan = east - west
   const latSpan = north - south
-  const colf = nx > 1 && lonSpan !== 0 ? clamp(((longitude - west) / lonSpan) * (nx - 1), 0, nx - 1) : 0
+  const colf =
+    nx > 1 && lonSpan !== 0 ? clamp(((longitude - west) / lonSpan) * (nx - 1), 0, nx - 1) : 0
   // Row 0 is the north edge, so latitude decreases as the row index grows.
-  const rowf = ny > 1 && latSpan !== 0 ? clamp(((north - latitude) / latSpan) * (ny - 1), 0, ny - 1) : 0
+  const rowf =
+    ny > 1 && latSpan !== 0 ? clamp(((north - latitude) / latSpan) * (ny - 1), 0, ny - 1) : 0
 
   const col0 = Math.floor(colf)
   const col1 = Math.min(col0 + 1, nx - 1)
@@ -99,7 +112,10 @@ function randomSampleablePosition(
 function isInside(area: GeoArea | undefined, latitude: number, longitude: number): boolean {
   return (
     area === undefined ||
-    (latitude >= area.south && latitude <= area.north && longitude >= area.west && longitude <= area.east)
+    (latitude >= area.south &&
+      latitude <= area.north &&
+      longitude >= area.west &&
+      longitude <= area.east)
   )
 }
 
@@ -160,20 +176,28 @@ export function stepParticles(
     const sample = sampleField(field, particle.latitude, particle.longitude)
     particle.age += dtSeconds
 
-    if (sample !== null && particle.age < maxAgeSeconds && isInside(area, particle.latitude, particle.longitude)) {
+    if (
+      sample !== null &&
+      particle.age < maxAgeSeconds &&
+      isInside(area, particle.latitude, particle.longitude)
+    ) {
       const [u, v] = sample
       const cosLatitude = Math.cos((particle.latitude * Math.PI) / 180)
       const metresPerDegreeLongitude = METRES_PER_DEGREE_LATITUDE * cosLatitude
 
       const nextLatitude = particle.latitude + (v * dtSeconds) / METRES_PER_DEGREE_LATITUDE
       const nextLongitude =
-        particle.longitude + (metresPerDegreeLongitude !== 0 ? (u * dtSeconds) / metresPerDegreeLongitude : 0)
+        particle.longitude +
+        (metresPerDegreeLongitude !== 0 ? (u * dtSeconds) / metresPerDegreeLongitude : 0)
 
       // Checked immediately against the stepped-to position, not deferred
       // to the next call's own sample at the top — otherwise a particle
       // that stepped out of bounds or onto a masked cell draws one extra
       // frame off-field before anything notices.
-      if (sampleField(field, nextLatitude, nextLongitude) !== null && isInside(area, nextLatitude, nextLongitude)) {
+      if (
+        sampleField(field, nextLatitude, nextLongitude) !== null &&
+        isInside(area, nextLatitude, nextLongitude)
+      ) {
         particle.latitude = nextLatitude
         particle.longitude = nextLongitude
         continue
@@ -192,4 +216,3 @@ export function stepParticles(
 
   return particles
 }
-

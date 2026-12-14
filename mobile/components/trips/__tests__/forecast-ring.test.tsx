@@ -1,8 +1,8 @@
 import { act, render } from "@testing-library/react-native";
 import type { RefObject } from "react";
 
-import type { MapViewState } from "@mobile/lib/map/project-lng-lat";
-import { discOnScreen } from "@mobile/lib/weather/forecast-cell";
+import type { MapViewState } from "@shared/map/project-lng-lat";
+import { discOnScreen } from "@shared/weather/forecast-cell";
 
 import { ForecastRing } from "../forecast-ring";
 

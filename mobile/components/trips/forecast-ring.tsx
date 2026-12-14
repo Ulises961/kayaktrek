@@ -5,8 +5,8 @@ import { useSharedValue } from "react-native-reanimated"
 
 import { palette } from "@shared/tokens"
 
-import type { MapViewState } from "../../lib/map/project-lng-lat"
-import { discOnScreen } from "../../lib/weather/forecast-cell"
+import type { MapViewState } from "@shared/map/project-lng-lat"
+import { discOnScreen } from "@shared/weather/forecast-cell"
 
 // M35: the dashed ring that marks where the forecast stops — web's contour ring
 // (ForecastCellShell): chart ink, a thin dashed outline, nothing filled. One ring per forecast

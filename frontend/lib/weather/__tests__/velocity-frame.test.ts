@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest"
 import type { MapViewState } from "../../map/project-lng-lat"
 import {
   EARTH_CIRCUMFERENCE_METRES,
@@ -22,7 +23,7 @@ import {
   seedParticles,
   simulationTimeScale,
 } from "../velocity-frame"
-import type { VelocityField } from "../velocity"
+import type { VelocityField } from "../velocity-field"
 
 const size = { width: 400, height: 800 }
 const view: MapViewState = { center: [-4.5, 54.1], zoom: 10, bearing: 0, pitch: 0 }
@@ -40,7 +41,7 @@ const DISC_RADIUS_KM = 5
 
 // How far a particle drifts on screen in one frame, and the trail that makes of it.
 function driftPixelsPerFrame(speed: number): number {
-  return (speed * PIXELS_PER_SECOND_PER_METRE_SECOND) * FRAME_SECONDS
+  return speed * PIXELS_PER_SECOND_PER_METRE_SECOND * FRAME_SECONDS
 }
 function expectedTrailPixels(speed: number): number {
   const pixelsPerSecond = speed * PIXELS_PER_SECOND_PER_METRE_SECOND
@@ -49,7 +50,16 @@ function expectedTrailPixels(speed: number): number {
 
 // A 2x2 field over the view, blowing east at `speed` everywhere.
 function eastwardField(speed: number): VelocityField {
-  return { north: 54.3, south: 53.9, west: -4.7, east: -4.3, nx: 2, ny: 2, u: [speed, speed, speed, speed], v: [0, 0, 0, 0] }
+  return {
+    north: 54.3,
+    south: 53.9,
+    west: -4.7,
+    east: -4.3,
+    nx: 2,
+    ny: 2,
+    u: [speed, speed, speed, speed],
+    v: [0, 0, 0, 0],
+  }
 }
 
 describe("meanSpeed", () => {
@@ -60,13 +70,21 @@ describe("meanSpeed", () => {
   })
 
   it("ignores masked cells", () => {
-    const field: VelocityField = { ...eastwardField(0), u: [2, null, 2, null], v: [0, null, 0, null] }
+    const field: VelocityField = {
+      ...eastwardField(0),
+      u: [2, null, 2, null],
+      v: [0, null, 0, null],
+    }
 
     expect(meanSpeed(field)).toBeCloseTo(2, 6)
   })
 
   it("is zero when every cell is masked", () => {
-    const field: VelocityField = { ...eastwardField(0), u: [null, null, null, null], v: [null, null, null, null] }
+    const field: VelocityField = {
+      ...eastwardField(0),
+      u: [null, null, null, null],
+      v: [null, null, null, null],
+    }
 
     expect(meanSpeed(field)).toBe(0)
   })
@@ -74,7 +92,11 @@ describe("meanSpeed", () => {
 
 describe("simulationTimeScale", () => {
   it("makes a 1 m/s drift cover the requested number of screen pixels per real second", () => {
-    const scale = simulationTimeScale(view.zoom, CENTRE_LATITUDE, PIXELS_PER_SECOND_PER_METRE_SECOND)
+    const scale = simulationTimeScale(
+      view.zoom,
+      CENTRE_LATITUDE,
+      PIXELS_PER_SECOND_PER_METRE_SECOND,
+    )
 
     // Drift east for one real second at 1 m/s, simulated at `scale`, and measure it on screen.
     const metresPerDegreeLongitude =
@@ -86,7 +108,11 @@ describe("simulationTimeScale", () => {
   })
 
   it("simulates less time per real second the further in you zoom, so drift stays the same on screen", () => {
-    const near = simulationTimeScale(view.zoom + 2, CENTRE_LATITUDE, PIXELS_PER_SECOND_PER_METRE_SECOND)
+    const near = simulationTimeScale(
+      view.zoom + 2,
+      CENTRE_LATITUDE,
+      PIXELS_PER_SECOND_PER_METRE_SECOND,
+    )
     const far = simulationTimeScale(view.zoom, CENTRE_LATITUDE, PIXELS_PER_SECOND_PER_METRE_SECOND)
 
     // Two zoom levels in is four times as many pixels per metre, so a quarter of the time.
@@ -98,9 +124,18 @@ describe("advanceFrame", () => {
   const speed = 4
 
   it("returns a segment from where each particle was to where it is now, in screen pixels", () => {
-    const particles: Particle[] = [{ latitude: CENTRE_LATITUDE, longitude: CENTRE_LONGITUDE, age: 0 }]
+    const particles: Particle[] = [
+      { latitude: CENTRE_LATITUDE, longitude: CENTRE_LONGITUDE, age: 0 },
+    ]
 
-    const segments = advanceFrame(particles, eastwardField(speed), view, size, FRAME_SECONDS, options)
+    const segments = advanceFrame(
+      particles,
+      eastwardField(speed),
+      view,
+      size,
+      FRAME_SECONDS,
+      options,
+    )
 
     expect(segments).toHaveLength(1)
     const [tail, head] = segments[0]
@@ -114,8 +149,17 @@ describe("advanceFrame", () => {
 
   it("makes the trail longer for a faster flow and shorter for a slower one", () => {
     const length = (flow: number) => {
-      const particles: Particle[] = [{ latitude: CENTRE_LATITUDE, longitude: CENTRE_LONGITUDE, age: 0 }]
-      const [tail, head] = advanceFrame(particles, eastwardField(flow), view, size, FRAME_SECONDS, options)[0]
+      const particles: Particle[] = [
+        { latitude: CENTRE_LATITUDE, longitude: CENTRE_LONGITUDE, age: 0 },
+      ]
+      const [tail, head] = advanceFrame(
+        particles,
+        eastwardField(flow),
+        view,
+        size,
+        FRAME_SECONDS,
+        options,
+      )[0]
       return head.x - tail.x
     }
 
@@ -126,20 +170,38 @@ describe("advanceFrame", () => {
   })
 
   it("never draws a trail shorter than the minimum, so a light breeze still shows", () => {
-    const particles: Particle[] = [{ latitude: CENTRE_LATITUDE, longitude: CENTRE_LONGITUDE, age: 0 }]
+    const particles: Particle[] = [
+      { latitude: CENTRE_LATITUDE, longitude: CENTRE_LONGITUDE, age: 0 },
+    ]
     // Slow enough that its own trail would be well under the minimum.
     const breeze = MIN_TRAIL_PX / DEFAULT_TRAIL_SECONDS / PIXELS_PER_SECOND_PER_METRE_SECOND / 10
 
-    const [tail, head] = advanceFrame(particles, eastwardField(breeze), view, size, FRAME_SECONDS, options)[0]
+    const [tail, head] = advanceFrame(
+      particles,
+      eastwardField(breeze),
+      view,
+      size,
+      FRAME_SECONDS,
+      options,
+    )[0]
 
     expect(head.x - tail.x).toBeCloseTo(MIN_TRAIL_PX, 3)
   })
 
   it("never draws a trail longer than the maximum, so a gale does not smear across the map", () => {
-    const particles: Particle[] = [{ latitude: CENTRE_LATITUDE, longitude: CENTRE_LONGITUDE, age: 0 }]
+    const particles: Particle[] = [
+      { latitude: CENTRE_LATITUDE, longitude: CENTRE_LONGITUDE, age: 0 },
+    ]
     const gale = (MAX_TRAIL_PX / DEFAULT_TRAIL_SECONDS / PIXELS_PER_SECOND_PER_METRE_SECOND) * 10
 
-    const [tail, head] = advanceFrame(particles, eastwardField(gale), view, size, FRAME_SECONDS, options)[0]
+    const [tail, head] = advanceFrame(
+      particles,
+      eastwardField(gale),
+      view,
+      size,
+      FRAME_SECONDS,
+      options,
+    )[0]
 
     expect(head.x - tail.x).toBeCloseTo(MAX_TRAIL_PX, 3)
   })
@@ -147,7 +209,9 @@ describe("advanceFrame", () => {
   it("lets a layer set its own trail limits", () => {
     const flow = 8
     const length = (limits: { minTrailPixels?: number; maxTrailPixels?: number }) => {
-      const particles: Particle[] = [{ latitude: CENTRE_LATITUDE, longitude: CENTRE_LONGITUDE, age: 0 }]
+      const particles: Particle[] = [
+        { latitude: CENTRE_LATITUDE, longitude: CENTRE_LONGITUDE, age: 0 },
+      ]
       const [tail, head] = advanceFrame(particles, eastwardField(flow), view, size, FRAME_SECONDS, {
         ...options,
         ...limits,
@@ -161,18 +225,27 @@ describe("advanceFrame", () => {
     // the default maximum, which would otherwise clamp it back down.)
     const betweenItAndTheMaximum = (unconstrained + MAX_TRAIL_PX) / 2
     expect(length({ maxTrailPixels: unconstrained / 2 })).toBeCloseTo(unconstrained / 2, 3)
-    expect(length({ minTrailPixels: betweenItAndTheMaximum })).toBeCloseTo(betweenItAndTheMaximum, 3)
+    expect(length({ minTrailPixels: betweenItAndTheMaximum })).toBeCloseTo(
+      betweenItAndTheMaximum,
+      3,
+    )
   })
 
   it("draws no trail for a particle that is not moving, rather than guessing a direction", () => {
-    const particles: Particle[] = [{ latitude: CENTRE_LATITUDE, longitude: CENTRE_LONGITUDE, age: 0 }]
+    const particles: Particle[] = [
+      { latitude: CENTRE_LATITUDE, longitude: CENTRE_LONGITUDE, age: 0 },
+    ]
 
-    expect(advanceFrame(particles, eastwardField(0), view, size, FRAME_SECONDS, options)).toHaveLength(0)
+    expect(
+      advanceFrame(particles, eastwardField(0), view, size, FRAME_SECONDS, options),
+    ).toHaveLength(0)
   })
 
   it("draws nothing for a particle that respawned this frame, rather than a streak across the map", () => {
     // Already past its lifetime, so this step respawns it somewhere else.
-    const particles: Particle[] = [{ latitude: CENTRE_LATITUDE, longitude: CENTRE_LONGITUDE, age: 1e9 }]
+    const particles: Particle[] = [
+      { latitude: CENTRE_LATITUDE, longitude: CENTRE_LONGITUDE, age: 1e9 },
+    ]
 
     const segments = advanceFrame(particles, eastwardField(speed), view, size, FRAME_SECONDS, {
       ...options,
@@ -216,7 +289,9 @@ describe("advanceFrame", () => {
   })
 
   it("moves the particles themselves forward, so the next frame continues from here", () => {
-    const particles: Particle[] = [{ latitude: CENTRE_LATITUDE, longitude: CENTRE_LONGITUDE, age: 0 }]
+    const particles: Particle[] = [
+      { latitude: CENTRE_LATITUDE, longitude: CENTRE_LONGITUDE, age: 0 },
+    ]
 
     advanceFrame(particles, eastwardField(speed), view, size, FRAME_SECONDS, options)
 
@@ -229,7 +304,9 @@ describe("advanceFrame", () => {
 // day's forecast area happens to be. Mobile matches it.
 describe("particleCountFor", () => {
   it("is the screen's pixel count times the multiplier", () => {
-    expect(particleCountFor(size, MULTIPLIER)).toBe(Math.round(size.width * size.height * MULTIPLIER))
+    expect(particleCountFor(size, MULTIPLIER)).toBe(
+      Math.round(size.width * size.height * MULTIPLIER),
+    )
   })
 
   it("is zero for a screen with no size yet", () => {
@@ -267,7 +344,8 @@ describe("seedParticles", () => {
 describe("forecastAreaPixels", () => {
   const centre: [number, number] = [CENTRE_LATITUDE, CENTRE_LONGITUDE] // [latitude, longitude]
   const screenPixels = size.width * size.height
-  const discPixels = (radiusKm: number) => Math.PI * (radiusKm * 1000 * pixelsPerMetre(view.zoom, CENTRE_LATITUDE)) ** 2
+  const discPixels = (radiusKm: number) =>
+    Math.PI * (radiusKm * 1000 * pixelsPerMetre(view.zoom, CENTRE_LATITUDE)) ** 2
 
   it("is the disc's own area when it sits wholly on the screen", () => {
     const area = forecastAreaPixels(view, size, { center: centre, radiusKm: DISC_RADIUS_KM })
@@ -289,7 +367,10 @@ describe("forecastAreaPixels", () => {
     // Centred on the screen's left edge: about half is on screen.
     const [longitude] = unprojectScreen(view, size, 0, centreY)
 
-    const area = forecastAreaPixels(view, size, { center: [CENTRE_LATITUDE, longitude], radiusKm: DISC_RADIUS_KM })
+    const area = forecastAreaPixels(view, size, {
+      center: [CENTRE_LATITUDE, longitude],
+      radiusKm: DISC_RADIUS_KM,
+    })
 
     expect(area / discPixels(DISC_RADIUS_KM)).toBeCloseTo(0.5, 1)
   })
@@ -305,12 +386,17 @@ describe("forecastAreaPixels", () => {
 })
 
 describe("particleCountForForecast", () => {
-  const disc = { center: [CENTRE_LATITUDE, CENTRE_LONGITUDE] as [number, number], radiusKm: DISC_RADIUS_KM }
+  const disc = {
+    center: [CENTRE_LATITUDE, CENTRE_LONGITUDE] as [number, number],
+    radiusKm: DISC_RADIUS_KM,
+  }
 
   it("is the multiplier times the part of the screen the forecast covers", () => {
     const area = forecastAreaPixels(view, size, disc)
 
-    expect(particleCountForForecast(view, size, disc, MULTIPLIER)).toBe(Math.round(area * MULTIPLIER))
+    expect(particleCountForForecast(view, size, disc, MULTIPLIER)).toBe(
+      Math.round(area * MULTIPLIER),
+    )
   })
 
   it("thins out as the map zooms out, so the density on screen stays the same", () => {
@@ -332,19 +418,40 @@ describe("particleCountForForecast", () => {
 
 // A comet is a streak drawn as a head dot and a tail that widens into it.
 describe("cometShapes", () => {
-  const streak = (y: number) => [{ x: 0, y }, { x: 10, y }] as [ScreenPoint, ScreenPoint]
+  const streak = (y: number) =>
+    [
+      { x: 0, y },
+      { x: 10, y },
+    ] as [ScreenPoint, ScreenPoint]
 
   it("gives each streak a head where the particle is and a triangle from its tail to the head's edges", () => {
     const { tails, heads } = cometShapes([streak(5)], 4, 100)
 
     expect(heads).toEqual([{ x: 10, y: 5 }])
-    expect(tails).toEqual([{ x: 0, y: 5 }, { x: 10, y: 7 }, { x: 10, y: 3 }])
+    expect(tails).toEqual([
+      { x: 0, y: 5 },
+      { x: 10, y: 7 },
+      { x: 10, y: 3 },
+    ])
   })
 
   it("keeps the base square to the way the comet travels", () => {
-    const { tails } = cometShapes([[{ x: 0, y: 0 }, { x: 0, y: 10 }]], 4, 100)
+    const { tails } = cometShapes(
+      [
+        [
+          { x: 0, y: 0 },
+          { x: 0, y: 10 },
+        ],
+      ],
+      4,
+      100,
+    )
 
-    expect(tails).toEqual([{ x: 0, y: 0 }, { x: -2, y: 10 }, { x: 2, y: 10 }])
+    expect(tails).toEqual([
+      { x: 0, y: 0 },
+      { x: -2, y: 10 },
+      { x: 2, y: 10 },
+    ])
   })
 
   it("draws no more comets than it is allowed", () => {

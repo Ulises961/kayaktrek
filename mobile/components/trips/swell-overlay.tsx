@@ -3,18 +3,18 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from "react"
 import { StyleSheet } from "react-native"
 import { useSharedValue } from "react-native-reanimated"
 
-import type { MapViewState } from "../../lib/map/project-lng-lat"
-import { VIEW_SETTLE_MS, viewChanged } from "../../lib/map/view-change"
+import type { MapViewState } from "@shared/map/project-lng-lat"
+import { VIEW_SETTLE_MS, viewChanged } from "@shared/map/view-change"
 import {
   SWELL_MIN_ALPHA,
   swellDashes,
   swellLattice,
   type SwellNode,
-} from "../../lib/weather/swell-dashes"
+} from "@shared/weather/swell-dashes"
 import type { VelocityField } from "../../lib/weather/velocity"
 
 // M35: swell drawn as one dash per data point, fading in place while the next appears a fixed
-// step further along the flow (lib/weather/swell-dashes.ts has the geometry and timing). Not
+// step further along the flow (@shared/weather/swell-dashes has the geometry and timing). Not
 // particles, so nothing here moves: the "travel" is a sequence of dashes, which is what makes it
 // read as waves rather than as a second kind of wind.
 //

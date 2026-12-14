@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest"
 import {
   EARTH_CIRCUMFERENCE_METRES,
   pixelsPerMetre,
@@ -45,8 +46,18 @@ describe("projectLngLat", () => {
   })
 
   it("keeps the same ground distance per degree of longitude at any latitude (Mercator)", () => {
-    const [xEquator] = projectLngLat({ center: [0, 0], zoom: 8, bearing: 0, pitch: 0 }, size, 0.5, 0)
-    const [xNorth] = projectLngLat({ center: [0, 60], zoom: 8, bearing: 0, pitch: 0 }, size, 0.5, 60)
+    const [xEquator] = projectLngLat(
+      { center: [0, 0], zoom: 8, bearing: 0, pitch: 0 },
+      size,
+      0.5,
+      0,
+    )
+    const [xNorth] = projectLngLat(
+      { center: [0, 60], zoom: 8, bearing: 0, pitch: 0 },
+      size,
+      0.5,
+      60,
+    )
 
     expect(xNorth).toBeCloseTo(xEquator, 6)
   })
@@ -67,7 +78,8 @@ describe("pixelsPerMetre", () => {
 
   function eastwardPixelsFor(latitude: number, zoom: number): number {
     const mapView: MapViewState = { center: [0, latitude], zoom, bearing: 0, pitch: 0 }
-    const metresPerDegreeLongitude = (EARTH_CIRCUMFERENCE_METRES / 360) * Math.cos((latitude * Math.PI) / 180)
+    const metresPerDegreeLongitude =
+      (EARTH_CIRCUMFERENCE_METRES / 360) * Math.cos((latitude * Math.PI) / 180)
     const [x] = projectLngLat(mapView, size, metres / metresPerDegreeLongitude, latitude)
     return x - size.width / 2
   }
@@ -96,7 +108,12 @@ describe("unprojectScreen", () => {
     ]
 
     for (const mapView of views) {
-      const [x, y] = projectLngLat(mapView, size, mapView.center[0] + 0.03, mapView.center[1] - 0.02)
+      const [x, y] = projectLngLat(
+        mapView,
+        size,
+        mapView.center[0] + 0.03,
+        mapView.center[1] - 0.02,
+      )
       const [longitude, latitude] = unprojectScreen(mapView, size, x, y)
 
       expect(longitude).toBeCloseTo(mapView.center[0] + 0.03, 6)

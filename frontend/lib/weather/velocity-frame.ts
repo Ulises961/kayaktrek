@@ -1,7 +1,12 @@
-import { pixelsPerMetre, projectLngLat, visibleBounds, type MapViewState } from "../map/project-lng-lat"
+import {
+  pixelsPerMetre,
+  projectLngLat,
+  visibleBounds,
+  type MapViewState,
+} from "../map/project-lng-lat"
 import { createParticles, stepParticles, type Particle } from "./advection"
 import { discOnScreen } from "./forecast-cell"
-import type { VelocityField } from "./velocity"
+import type { VelocityField } from "./velocity-field"
 
 // One animation frame of the velocity overlay, as pure functions — the Skia component
 // only owns the clock and the canvas. Positions are projected locally (see
@@ -43,7 +48,11 @@ export function meanSpeed(field: VelocityField): number {
  * 1 m/s flow crosses `pixelsPerSecondPerMetreSecond` screen pixels per second — and
  * that, not the zoom level, stays constant: zooming in slows the simulation to match.
  */
-export function simulationTimeScale(zoom: number, latitude: number, pixelsPerSecondPerMetreSecond: number): number {
+export function simulationTimeScale(
+  zoom: number,
+  latitude: number,
+  pixelsPerSecondPerMetreSecond: number,
+): number {
   return pixelsPerSecondPerMetreSecond / pixelsPerMetre(zoom, latitude)
 }
 
@@ -62,7 +71,10 @@ export type AdvanceFrameOptions = {
  * leaflet-velocity draws `viewport pixels * particleMultiplier` — so the density a paddler
  * sees does not depend on how big the day's forecast area is.
  */
-export function particleCountFor(size: { width: number; height: number }, particleMultiplier: number): number {
+export function particleCountFor(
+  size: { width: number; height: number },
+  particleMultiplier: number,
+): number {
   return Math.round(size.width * size.height * particleMultiplier)
 }
 
@@ -147,7 +159,11 @@ export function advanceFrame(
   realDtSeconds: number,
   options: AdvanceFrameOptions,
 ): Segment[] {
-  const scale = simulationTimeScale(view.zoom, view.center[1], options.pixelsPerSecondPerMetreSecond)
+  const scale = simulationTimeScale(
+    view.zoom,
+    view.center[1],
+    options.pixelsPerSecondPerMetreSecond,
+  )
   const before = particles.map((particle) => ({
     age: particle.age,
     ...projectPoint(view, size, particle),
@@ -206,13 +222,21 @@ export function cometShapes(
     // Half the head's width, square to the way the comet travels.
     const acrossX = (-(head.y - tip.y) / length) * (headWidth / 2)
     const acrossY = ((head.x - tip.x) / length) * (headWidth / 2)
-    tails.push(tip, { x: head.x + acrossX, y: head.y + acrossY }, { x: head.x - acrossX, y: head.y - acrossY })
+    tails.push(
+      tip,
+      { x: head.x + acrossX, y: head.y + acrossY },
+      { x: head.x - acrossX, y: head.y - acrossY },
+    )
     heads.push(head)
   }
   return { tails, heads }
 }
 
-function projectPoint(view: MapViewState, size: { width: number; height: number }, particle: Particle): ScreenPoint {
+function projectPoint(
+  view: MapViewState,
+  size: { width: number; height: number },
+  particle: Particle,
+): ScreenPoint {
   const [x, y] = projectLngLat(view, size, particle.longitude, particle.latitude)
   return { x, y }
 }
