@@ -636,6 +636,17 @@ describe("InventoryScreen — category filter", () => {
     expect(getByText("First aid kit")).toBeTruthy()
   })
 
+  it("switches a chosen category off again from its own chip", async () => {
+    const { getByTestId, getByText, queryByText } = await open([AID, TOW])
+
+    await fireEvent.press(getByTestId("filter-gear"))
+    expect(queryByText("First aid kit")).toBeNull()
+    await fireEvent.press(getByTestId("filter-gear"))
+
+    expect(getByText("First aid kit")).toBeTruthy()
+    expect(getByText("Tow rope")).toBeTruthy()
+  })
+
   it("keeps All in reach when the filtered category empties", async () => {
     mockRemoveRequirement.mockResolvedValue(undefined)
     const { getByTestId, getByText, findByText } = await open([AID, TOW])
