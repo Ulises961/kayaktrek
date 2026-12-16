@@ -1,58 +1,57 @@
-import { View } from "react-native"
+import { useState } from "react"
+import { Image, View } from "react-native"
 import Svg, { Polyline } from "react-native-svg"
 
 import { palette } from "@shared/tokens"
 
-// A flat SVG trace of the route, from the simplified [lat, lng] pairs the explore
-// listing already carries — no map instance, no tile fetch. Same reasoning as the trip
-// card's deliberate lack of a live thumbnail (the M9b2 plan WP3): N MapLibre instances
-// in a scrolling list is a real performance problem, and a listing card only needs the
-// route's silhouette.
-const HEIGHT = 64
+import { Text } from "@mobile/components/ui/text"
+import { mapThumbnail, TILE_SIZE } from "@mobile/lib/map/thumbnail"
+
+// The route over a still map, from the simplified [lat, lng] pairs the explore listing
+// already carries. A MapLibre instance per card in a scrolling list is a real performance
+// problem (the M9b2 plan WP3), so this is a handful of the proxy's tiles, which the phone
+// caches, with the line drawn over them.
+const HEIGHT = 112
 
 export function RoutePreview({ positions }: { positions: [number, number][] }) {
+  // The tiles depend on how wide the card turns out to be.
+  const [width, setWidth] = useState(0)
+
   // Two points are the minimum that can draw a line. One (or none) would render an
   // empty box, which reads as a failed image rather than a route with no geometry.
   if (positions.length < 2) return null
 
-  const lats = positions.map(([lat]) => lat)
-  const lngs = positions.map(([, lng]) => lng)
-  const minLat = Math.min(...lats)
-  const maxLat = Math.max(...lats)
-  const minLng = Math.min(...lngs)
-  const maxLng = Math.max(...lngs)
-
-  // A due-north or due-east route has zero extent on one axis; dividing by it would
-  // put every point at NaN and draw nothing.
-  const spanLat = maxLat - minLat || 1
-  const spanLng = maxLng - minLng || 1
-
-  // Latitude grows northward and SVG's y grows downward, so y is inverted — otherwise
-  // every route is drawn upside down, which is only noticeable on an asymmetric one.
-  const points = positions
-    .map(([lat, lng]) => {
-      const x = ((lng - minLng) / spanLng) * 100
-      const y = 100 - ((lat - minLat) / spanLat) * 100
-      return `${x},${y}`
-    })
-    .join(" ")
+  const map = width > 0 ? mapThumbnail(positions, width, HEIGHT) : null
+  const line = map?.points.map(([x, y]) => `${x},${y}`).join(" ")
 
   return (
-    <View className="overflow-hidden rounded-md bg-muted" style={{ height: HEIGHT }}>
-      {/* preserveAspectRatio="none" so the trace fills the card's full width at any
-          aspect — this is a silhouette, not a map, so geographic proportion is not
-          something the card is claiming to preserve. */}
-      <Svg width="100%" height={HEIGHT} viewBox="0 0 100 100" preserveAspectRatio="none">
-        <Polyline
-          points={points}
-          fill="none"
-          stroke={palette.ocean500}
-          strokeWidth={3}
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          vectorEffect="non-scaling-stroke"
-        />
-      </Svg>
+    <View
+      testID="route-preview"
+      className="overflow-hidden rounded-md bg-muted"
+      style={{ height: HEIGHT }}
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+    >
+      {map && (
+        <>
+          {map.tiles.map((tile) => (
+            <Image
+              key={tile.url}
+              testID="map-tile"
+              source={{ uri: tile.url }}
+              fadeDuration={0}
+              style={{ position: "absolute", left: tile.left, top: tile.top, width: TILE_SIZE, height: TILE_SIZE }}
+            />
+          ))}
+          <Svg width={width} height={HEIGHT}>
+            {/* A white casing keeps the line readable over water and land alike. */}
+            <Polyline points={line} fill="none" stroke="white" strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" />
+            <Polyline points={line} fill="none" stroke={palette.ocean700} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
+          </Svg>
+          <Text className="absolute bottom-0 right-0 bg-card px-1 text-[9px] text-muted-foreground">
+            © OpenStreetMap
+          </Text>
+        </>
+      )}
     </View>
   )
 }

@@ -208,11 +208,13 @@ export default function ExploreScreen() {
           </Pressable>
         </Row>
 
+        {/* `shrink-0` because a ScrollView shrinks by default: the list of routes below
+            squeezes the row and cuts the bottom off the chips. */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerClassName="gap-2 pr-4"
-          className="max-h-11 grow-0"
+          className="max-h-11 shrink-0 grow-0"
         >
           {SORTS.map((option) => (
             <Chip
