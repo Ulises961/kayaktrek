@@ -4,7 +4,6 @@ import { ActivityIndicator, ScrollView } from "react-native"
 import { TRIP_STATE, type TripFields } from "@shared/dtos/trip"
 import { daysBetween, formatDateRange } from "@shared/trips/format"
 
-import { TripActions } from "@mobile/components/trips/trip-actions"
 import { TripEditFields } from "@mobile/components/trips/trip-form"
 import { EditableCard } from "@mobile/components/ui/editable-card"
 import { Row, Screen, Stack } from "@mobile/components/ui/layout"
@@ -13,10 +12,8 @@ import { Text } from "@mobile/components/ui/text"
 import { updateTrip } from "@mobile/lib/trips/actions"
 import { useTripHeaderData } from "@mobile/lib/trips/trip-header-context"
 
-// The trip's own page (M43): its dates and description, and, for the leader, what can be done
-// to it. Web keeps these behind a ••• menu; on a phone a tab shows them without a menu to
-// find. The same trip data as the header above, so starting the trip here moves its badge
-// and opens the Live tab at once.
+// The trip's own page (M43): its dates and description, editable by the leader. What can be done
+// to the trip sits in the itinerary's edit sheet (M46).
 //
 // The trip's card is an EditableCard (M43 WP3): the leader's pencil turns it into the trip form
 // in place, with where, when and a note. It needs a connection, as the server owns the dates the
@@ -55,15 +52,6 @@ export default function TripDetailsScreen() {
           editLabel="Edit trip"
           canEdit={canEdit}
           editBlockedNote={isOffline ? "Editing the trip needs a connection." : undefined}
-          footer={
-            isLeader && (
-              <TripActions
-                tripId={id}
-                status={{ state: trip.state, isPaused: trip.isPaused, dateTo: trip.dateTo }}
-                onStarted={() => void reload()}
-              />
-            )
-          }
           form={
             <TripEditFields
               onSave={save}

@@ -10,6 +10,7 @@
 // boundary is). That is the shape the web builder produces, so an edited route
 // pushed from the phone reads the same on the web.
 
+import { POINT_TYPE } from "@shared/dtos/point"
 import { deriveDayBoundaries } from "@shared/itinerary/day-boundaries"
 
 export type EditableDay = {
@@ -64,6 +65,37 @@ function withBoundaries(days: EditableDay[], inOrder: EditablePoint[]): Editable
       ? { ...day, ...boundaries[day.id] }
       : { ...day, startPointId: null, endPointId: null },
   )
+}
+
+/** A route from points already in route order: order keys and day boundaries derived from them. */
+export function arrangeRoute(days: EditableDay[], inOrder: EditablePoint[]): EditableRoute {
+  return settle({ days, points: inOrder }, inOrder)
+}
+
+function boundaryIds(route: EditableRoute): Set<string> {
+  const days = withBoundaries(route.days, orderedPoints(route.points))
+  return new Set(days.flatMap((day) => [day.startPointId, day.endPointId]).filter((id): id is string => !!id))
+}
+
+// Web's rule for a rearranged route (computeSlicesApplyPayload): a point that becomes a day
+// boundary is a stop, and one that stops being a boundary goes back to a position.
+function retype(before: EditableRoute, after: EditableRoute): EditableRoute {
+  const was = boundaryIds(before)
+  const is = boundaryIds(after)
+  return {
+    ...after,
+    points: after.points.map((point) => {
+      if (is.has(point.id) && !was.has(point.id)) return { ...point, type: POINT_TYPE.STOP }
+      if (was.has(point.id) && !is.has(point.id) && point.type === POINT_TYPE.STOP) {
+        return { ...point, type: POINT_TYPE.POSITION }
+      }
+      return point
+    }),
+  }
+}
+
+function numberedInOrder(days: EditableDay[]): EditableDay[] {
+  return days.filter((day) => day.dayNumber > 0).sort((a, b) => a.dayNumber - b.dayNumber)
 }
 
 // Every structural edit ends here: new order keys, and boundaries derived again.
@@ -188,12 +220,12 @@ export function nearestPointInDay(
  * nearest point by straight-line distance isn't necessarily the point's
  * neighbour along the path, so a drag could re-insert it in the wrong place
  * in the sequence and garble the drawn line into a non-linear path — found
- * on-device. Route order (`orderKey`) is otherwise only ever re-derived by an
- * actual insertion (`insertPoint`, and `deletePoint`/`movePointToDay`/
- * `movePointWithinDay`, which are a delete+insert or a swap) — a drag isn't
- * one, so it shouldn't touch order either. The legs drawn from a day's own
- * points already follow that stored order (day-route.ts's `walkPoints`), so
- * leaving it alone here is what keeps them linear through a drag.
+ * on-device. Route order (`orderKey`) is otherwise only ever re-derived when
+ * a point is inserted or removed (`insertPoint`, `deletePoint`,
+ * `movePointToDay`) — a drag is neither, so it shouldn't touch order either.
+ * The legs drawn from a day's own points already follow that stored order
+ * (day-route.ts's `walkPoints`), so leaving it alone here is what keeps them
+ * linear through a drag.
  */
 export function movePointByDrag(
   route: EditableRoute,
@@ -204,17 +236,45 @@ export function movePointByDrag(
   return editPoint(route, pointId, { latitude, longitude })
 }
 
-/** Swap a point with its neighbour in the same day: -1 earlier, 1 later. */
-export function movePointWithinDay(route: EditableRoute, pointId: string, direction: -1 | 1): EditableRoute {
+/**
+ * Make `dayId` start at `pointId`, a point of its own or of the day before: the two hand each
+ * other the points on the way. The day before keeps at least one leg. The route itself is
+ * returned when the day cannot start there. Point types are settled on saving
+ * (applyArrangement).
+ */
+export function startDayAt(route: EditableRoute, dayId: string, pointId: string): EditableRoute {
+  const days = numberedInOrder(route.days)
+  const previous = days[days.findIndex((day) => day.id === dayId) - 1]
+  if (!previous) return route
+
   const inOrder = orderedPoints(route.points)
-  const index = inOrder.findIndex((point) => point.id === pointId)
-  if (index < 0) return route
-  const dayId = inOrder[index].dayId
-  let neighbour = index + direction
-  while (neighbour >= 0 && neighbour < inOrder.length && inOrder[neighbour].dayId !== dayId) {
-    neighbour += direction
-  }
-  if (neighbour < 0 || neighbour >= inOrder.length) return route
-  ;[inOrder[index], inOrder[neighbour]] = [inOrder[neighbour], inOrder[index]]
-  return settle(route, inOrder)
+  const between = (point: EditablePoint) => point.dayId === previous.id || point.dayId === dayId
+  const first = inOrder.findIndex((point) => point.dayId === previous.id)
+  const target = inOrder.findIndex((point) => point.id === pointId)
+  if (first < 0 || target <= first || !between(inOrder[target])) return route
+  if (target === inOrder.findIndex((point) => point.dayId === dayId)) return route
+
+  const reassigned = inOrder.map((point, i) =>
+    between(point) ? { ...point, dayId: i < target ? previous.id : dayId } : point,
+  )
+  return settle(route, reassigned)
+}
+
+/**
+ * Save the day ends moved on a copy of the route: the draft decides each point's day, the
+ * phone's route keeps everything else, its order and any point added since included. A point
+ * added since, between two the draft puts on one day, is on that day too. Types follow from
+ * the boundaries that changed.
+ */
+export function applyArrangement(current: EditableRoute, draft: EditableRoute): EditableRoute {
+  const drafted = new Map(draft.points.map((point) => [point.id, point.dayId]))
+  const inOrder = orderedPoints(current.points)
+  const days = inOrder.map((point) => drafted.get(point.id))
+  const points = inOrder.map((point, i) => {
+    const before = days.slice(0, i).reverse().find((day) => day !== undefined)
+    const after = days.slice(i + 1).find((day) => day !== undefined)
+    const around = before !== undefined && before === after ? before : undefined
+    return { ...point, dayId: days[i] ?? around ?? point.dayId }
+  })
+  return retype(current, settle(current, points))
 }

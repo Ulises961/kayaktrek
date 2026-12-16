@@ -43,28 +43,23 @@ beforeEach(() => {
 })
 
 describe("TripControls", () => {
-  it("offers pause, finish and an extra day on a trip under way", async () => {
+  it("offers pause and finish on a trip under way", async () => {
     const { getByTestId } = await render(<TripControls tripId="trip-1" status={UNDER_WAY} />, {
       wrapper: withQueue(),
     })
 
     expect(getByTestId("trip-pause")).toBeTruthy()
     expect(getByTestId("trip-finish")).toBeTruthy()
-    expect(getByTestId("trip-extend")).toBeTruthy()
   })
 
-  // The paused banner in the trip's header owns these on every tab, so the controls do not
-  // show a second pair beside it.
-  it("leaves resume and abort to the header's paused banner, but still offers an extra day", async () => {
-    const { getByTestId, queryByTestId } = await render(
-      <TripControls tripId="trip-1" status={{ ...UNDER_WAY, isPaused: true }} />,
-      { wrapper: withQueue() },
-    )
+  // The paused banner in the trip's header owns Resume and Abort on every tab, so the controls
+  // do not show a second pair beside it.
+  it("leaves a paused trip to the header's banner", async () => {
+    const { toJSON } = await render(<TripControls tripId="trip-1" status={{ ...UNDER_WAY, isPaused: true }} />, {
+      wrapper: withQueue(),
+    })
 
-    expect(queryByTestId("trip-resume")).toBeNull()
-    expect(queryByTestId("trip-abort")).toBeNull()
-    expect(queryByTestId("trip-pause")).toBeNull()
-    expect(getByTestId("trip-extend")).toBeTruthy()
+    expect(toJSON()).toBeNull()
   })
 
   it("shows nothing on a trip that isn't under way", async () => {
@@ -101,19 +96,6 @@ describe("TripControls", () => {
     await fireEvent.press(getByTestId("trip-finish"))
 
     expect(mockEnqueue).not.toHaveBeenCalled()
-  })
-
-  it("extends the trip by a day past its current end", async () => {
-    const { getByTestId } = await render(<TripControls tripId="trip-1" status={UNDER_WAY} />, {
-      wrapper: withQueue(),
-    })
-
-    await fireEvent.press(getByTestId("trip-extend"))
-    await confirm("Add a day")
-
-    expect(mockEnqueue).toHaveBeenCalledWith(
-      expect.objectContaining({ entityId: "trip-1", payload: { dateTo: "2026-10-06" } }),
-    )
   })
 
   // The "not sent yet" notice is the header's, on every tab; a second copy here would only

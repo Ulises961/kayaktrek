@@ -391,18 +391,3 @@ describe("useEditableSave", () => {
     await expect(render(<NameForm onSave={jest.fn()} />)).rejects.toThrow(/EditableCard/)
   })
 })
-
-describe("EditableCard — footer", () => {
-  it("shows actions under the content while read, and puts them away while the card is a form", async () => {
-    const { getByTestId, getByText, queryByText } = await render(
-      <EditableCard testID="spot" title="Spot" editLabel="Edit spot" canEdit form={<NameForm onSave={jest.fn()} />} footer={<Text>Do something</Text>}>
-        <Text>Cap de Creus, seen</Text>
-      </EditableCard>,
-    )
-    expect(getByText("Do something")).toBeTruthy()
-
-    await fireEvent.press(getByTestId("spot-edit"))
-
-    expect(queryByText("Do something")).toBeNull()
-  })
-})

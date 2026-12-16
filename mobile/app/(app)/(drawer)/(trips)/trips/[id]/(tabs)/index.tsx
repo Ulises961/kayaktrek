@@ -28,9 +28,10 @@ import {
 import type { Day } from "@shared/dtos/day";
 import { POINT_TYPE } from "@shared/dtos/point";
 import { TRIP_STATE } from "@shared/dtos/trip";
-import { getDayColor } from "@shared/itinerary/colors";
 import { lightTokens, palette } from "@shared/tokens";
+import { todayIso } from "@shared/utils/date";
 
+import { CloseDayAction } from "@mobile/components/live/close-day-action";
 import { CrewPositionMarkers } from "@mobile/components/live/crew-position-markers";
 import { AddPointTooltip } from "@mobile/components/trips/add-point-tooltip";
 import { DayDateEditor } from "@mobile/components/trips/day-date-editor";
@@ -38,6 +39,9 @@ import { DayRail } from "@mobile/components/trips/day-rail";
 import { collapsedSheetHeight, ItinerarySheet } from "@mobile/components/trips/itinerary-sheet";
 import { MapEditControl } from "@mobile/components/trips/map-edit-control";
 import { MapVelocityOverlay } from "@mobile/components/trips/map-velocity-overlay";
+import { RouteEditPanel } from "@mobile/components/trips/route-edit-panel";
+import { RoutePointMarker } from "@mobile/components/trips/route-point-marker";
+import { TripActions } from "@mobile/components/trips/trip-actions";
 import { useOverlayLayers } from "@mobile/lib/weather/use-overlay-layers";
 import { UndoSnackbar } from "@mobile/components/trips/undo-snackbar";
 import { LocateControl } from "@mobile/components/trips/locate-control";
@@ -59,19 +63,24 @@ import { isTripLeader } from "@mobile/lib/db/trip-role";
 import { useTripChanges } from "@mobile/lib/live/use-trip-changes";
 import { useTripHeaderData } from "@mobile/lib/trips/trip-header-context";
 import { buildDayColoredRoute } from "@mobile/lib/itinerary/day-route";
+import { daysFromRoute, routeFromDays } from "@mobile/lib/itinerary/route-draft";
 import { distanceToPredecessorNm } from "@mobile/lib/itinerary/draft-point";
 import { withLiveImages } from "@mobile/lib/itinerary/live-images";
 import { numberedDays } from "@mobile/lib/itinerary/numbered-days";
 import {
   deletePoint,
   insertionDayId,
+  applyArrangement,
+  type EditableRoute,
   insertPoint,
   movePointByDrag,
 } from "@mobile/lib/itinerary/route-edits";
 import { boundsOf } from "@mobile/lib/map/bounds";
 import type { MapViewState } from "@shared/map/project-lng-lat";
 import { MAP_STYLE } from "@mobile/lib/map/tiles";
+import { useQueuedChanges } from "@mobile/lib/network/queued-changes";
 import { getTrip } from "@mobile/lib/trips/actions";
+import { applyPendingTripChanges } from "@mobile/lib/trips/pending-trip-changes";
 import { uuidv7 } from "@mobile/lib/uuid";
 
 // M9c WP6: the same live-first, cache-fallback shape as the trip list screen.
@@ -142,7 +151,20 @@ export default function TripMapScreen() {
   const [editing, setEditing] = useState(false);
   // M43 WP3: the day whose date is being chosen in the calendar dialog, if any.
   const [dateEditDayId, setDateEditDayId] = useState<string | null>(null);
-  const { reload: reloadTripHeader } = useTripHeaderData();
+  const { trip: headerTrip, reload: reloadTripHeader } = useTripHeaderData();
+  const { pending } = useQueuedChanges();
+  // M46: the route as rearranged in the edit sheet and not saved yet. The map draws it, and
+  // points are not moved, added or deleted until it is saved or discarded.
+  const [draft, setDraft] = useState<EditableRoute | null>(null);
+  // The days whose points are closed in that sheet, held here so that looking at a point and
+  // coming back leaves them closed.
+  const [collapsedDays, setCollapsedDays] = useState<ReadonlySet<string>>(new Set());
+  const toggleDay = (dayId: string) =>
+    setCollapsedDays((current) => {
+      const next = new Set(current);
+      if (!next.delete(dayId)) next.add(dayId);
+      return next;
+    });
   const [cachedTripState, setCachedTripState] = useState<string | null>(null);
   const [inConflict, setInConflict] = useState(false);
   const [draftPoint, setDraftPoint] = useState<DraftPoint | null>(null);
@@ -313,30 +335,87 @@ export default function TripMapScreen() {
 
   const canEdit = canEditRoute({ isLeader, tripState: trip?.state ?? cachedTripState });
   const isEditing = editing && canEdit;
+  const canEditMap = isEditing && !draft;
+  // The trip as the header has it, with any change queued on this phone laid over it.
+  const tripStatus = {
+    state: headerTrip?.state ?? null,
+    isPaused: headerTrip?.isPaused ?? false,
+    dateTo: headerTrip?.dateTo ?? null,
+  };
+  const tripState =
+    applyPendingTripChanges(id, tripStatus, pending).state ?? trip?.state ?? cachedTripState;
 
   // The right to edit can go while the screen is open (the trip moves to past, leadership
   // changes): drop back to view mode then, so it does not spring back if the right returns.
   useEffect(() => {
+    if (canEdit) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (!canEdit) setEditing(false);
+    setEditing(false);
+    setDraft(null);
   }, [canEdit]);
 
   // Leaving edit mode takes anything half-done off the map with it: a pending new point would
   // otherwise sit there with its Add button, in a mode that no longer places points.
   function toggleEditing() {
-    if (editing) {
-      setDraftPoint(null);
-      setDraftScreenPoint(null);
-      setTooltipSize(null);
+    if (!editing) {
+      setEditing(true);
+      setSheetExpanded(true);
+      return;
     }
-    setEditing(!editing);
+    if (!draft) {
+      leaveEditing();
+      return;
+    }
+    Alert.alert("Save the new day ends?", "You moved where a day ends and have not saved it.", [
+      { text: "Keep editing", style: "cancel" },
+      {
+        text: "Discard",
+        style: "destructive",
+        onPress: () => {
+          setDraft(null);
+          leaveEditing();
+        },
+      },
+      { text: "Save", onPress: () => void saveDraft().then((saved) => saved && leaveEditing()) },
+    ]);
+  }
+
+  function leaveEditing() {
+    setDraftPoint(null);
+    setDraftScreenPoint(null);
+    setTooltipSize(null);
+    setEditing(false);
+    if (!selectedPointId) setSheetExpanded(false);
+  }
+
+  async function saveDraft(): Promise<boolean> {
+    if (!draft) return true;
+    try {
+      await editRoute(id, (route) => applyArrangement(route, draft));
+      requestPush();
+      // Reload before dropping the draft, so the map does not flash back to the old route.
+      await reload();
+      setDraft(null);
+      return true;
+    } catch (err) {
+      Alert.alert(
+        "Couldn't save the route",
+        err instanceof Error ? err.message : "Something went wrong. Please try again.",
+      );
+      return false;
+    }
   }
 
   // The map's own controls sit this far above its bottom edge: the collapsed sheet's height
   // plus a margin, so the docked sheet never covers them.
   const controlsInset = collapsedSheetHeight(mapSize.height) + 16;
 
-  const days: Day[] = useMemo(() => trip?.days ?? [], [trip]);
+  const savedDays: Day[] = useMemo(() => trip?.days ?? [], [trip]);
+  const days: Day[] = useMemo(
+    () => (draft ? daysFromRoute(savedDays, draft) : savedDays),
+    [savedDays, draft],
+  );
+  const editableRoute = useMemo(() => draft ?? routeFromDays(savedDays), [savedDays, draft]);
 
   // Images ride along as a JSON route param instead of the edit screen
   // fetching them itself — an independent fetch there previously swallowed
@@ -355,7 +434,7 @@ export default function TripMapScreen() {
         pointId,
         images: JSON.stringify(images),
         // Opened from view mode, even by the leader, the point screen reads instead of edits.
-        ...(isEditing ? {} : { readOnly: READ_ONLY_PARAM }),
+        ...(canEditMap ? {} : { readOnly: READ_ONLY_PARAM }),
       },
     });
   }
@@ -421,7 +500,8 @@ export default function TripMapScreen() {
   // (handleDayPress).
   function clearPointSelection() {
     setSelectedPointId(null);
-    setSheetExpanded(false);
+    // In edit mode the sheet goes back to the day's actions rather than closing.
+    setSheetExpanded(isEditing);
   }
 
   function handlePointPress(pointId: string) {
@@ -514,6 +594,19 @@ export default function TripMapScreen() {
     [routePoints, selectedDayId],
   );
 
+  // A point picked from the sheet's list: show it in the part of the map the sheet leaves free.
+  function showPoint(pointId: string) {
+    setSelectedPointId(pointId);
+    setSheetExpanded(true);
+    const point = routePoints.find((candidate) => candidate.id === pointId);
+    if (!point) return;
+    cameraRef.current?.easeTo({
+      center: [point.longitude, point.latitude],
+      padding: { top: 0, right: 0, bottom: mapSize.height / 2, left: 0 },
+      duration: 500,
+    });
+  }
+
   // M34 WP6 fix: while dragging, redraw the leg(s) touching the dragged point
   // at its live position — legs are index-aligned with routePoints (legs[i]
   // joins points[i]/points[i+1]), so the dragged point at index `i` touches
@@ -573,7 +666,7 @@ export default function TripMapScreen() {
       return;
     }
     // View mode places nothing: a stray tap on the map must not start a new point.
-    if (!isEditing) return;
+    if (!canEditMap) return;
 
     const { point, lngLat } = event.nativeEvent;
     const [longitude, latitude] = lngLat;
@@ -728,13 +821,7 @@ export default function TripMapScreen() {
           </Pressable>
         )}
 
-        {/* Dating a day is the server's (no queue behind it), so only with a connection. */}
-        <DayRail
-          days={days}
-          selectedDayId={selectedDayId}
-          onDayPress={handleDayPress}
-          onEditDate={isEditing && !isOffline ? setDateEditDayId : undefined}
-        />
+        <DayRail days={days} selectedDayId={selectedDayId} onDayPress={handleDayPress} />
         <DayDateEditor
           tripId={id}
           days={days}
@@ -800,14 +887,14 @@ export default function TripMapScreen() {
             )}
 
             {routePoints.map((point, index) => (
-              <ViewAnnotation
+              <RoutePointMarker
                 key={point.id ?? index}
                 id={point.id ?? String(index)}
-                lngLat={[point.longitude, point.latitude]}
+                point={point}
                 // Edit mode only, and only the selected point: any point being draggable let a
                 // swipe or pan that crossed one carry it off. Tap a point, then drag it.
                 draggable={isPointDraggable({
-                  editing: isEditing,
+                  editing: canEditMap,
                   pointId: point.id,
                   selectedPointId,
                 })}
@@ -827,40 +914,7 @@ export default function TripMapScreen() {
                   setDragPreview({ latitude, longitude });
                 }}
                 onDragEnd={(event) => point.id && void handlePointDragEnd(point.id, event, point)}
-              >
-                {/* MapLibre's native marker view sizes its tap area to exactly its
-                  children's rendered bounds — no padding/hit-slop of its own (confirmed
-                  by reading Marker.js; ViewAnnotation shares the same underlying native
-                  point-annotation component, so treat this as still true until checked
-                  on-device — M34 WP1's own risk note). The visible dot is 8-14px,
-                  unusably small to tap on a real device (found on-device: taps were
-                  landing on nothing), so the touch target is this 32px box, with the
-                  dot centered inside it. */}
-                <View
-                  style={{
-                    width: 32,
-                    height: 32,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  {/* Colored by owning day (getDayColor), not by point type, per M9l WP1 —
-                    the stop-vs-position distinction moves to size/shape instead: stops
-                    are a larger ring, positions a smaller dot. Split-ring boundary
-                    markers (web's two-tone stop at a shared overnight point) are a
-                    flagged follow-up, not this WP's acceptance bar. */}
-                  <View
-                    style={{
-                      width: point.type === "stop" ? 14 : 8,
-                      height: point.type === "stop" ? 14 : 8,
-                      borderRadius: point.type === "stop" ? 7 : 4,
-                      backgroundColor: getDayColor(point.dayNumber),
-                      borderWidth: 2,
-                      borderColor: "white",
-                    }}
-                  />
-                </View>
-              </ViewAnnotation>
+              />
             ))}
 
             {draftPoint && (
@@ -985,8 +1039,8 @@ export default function TripMapScreen() {
             days={days}
             avgSpeedKnots={trip.avgSpeedKnots}
             onClosePoint={clearPointSelection}
-            onEditPoint={isEditing ? handleEditPoint : undefined}
-            onDeletePoint={isEditing ? confirmDeletePoint : undefined}
+            onEditPoint={canEditMap ? handleEditPoint : undefined}
+            onDeletePoint={canEditMap ? confirmDeletePoint : undefined}
             onViewPoint={handleEditPoint}
             expanded={sheetExpanded}
             onExpandedChange={setSheetExpanded}
@@ -997,6 +1051,52 @@ export default function TripMapScreen() {
             // (draggingPointId only clears in handlePointDragEnd's finally) —
             // gorhom's own pan gesture must not compete for it.
             panGestureDisabled={draggingPointId !== null}
+            editPanel={
+              isEditing ? (
+                <RouteEditPanel
+                  collapsedDays={collapsedDays}
+                  onToggleDay={toggleDay}
+                  route={editableRoute}
+                  day={selectedDay}
+                  showStops={tripState === TRIP_STATE.BUILDING}
+                  dirty={!!draft}
+                  // Held as it would be saved, so the map shows which points become stops.
+                  onChange={(next) => setDraft(applyArrangement(routeFromDays(savedDays), next))}
+                  onSelectPoint={showPoint}
+                  onSave={() => void saveDraft()}
+                  onDiscard={() => setDraft(null)}
+                  onDone={toggleEditing}
+                  // Dating a day is the server's (no queue behind it), so only with a connection.
+                  onEditDate={
+                    !isOffline && selectedDayId ? () => setDateEditDayId(selectedDayId) : undefined
+                  }
+                  dayActions={
+                    // Closing a day makes its logs, so only a day already paddled or under way.
+                    tripState === TRIP_STATE.HAPPENING &&
+                    !isOffline &&
+                    selectedDay?.date &&
+                    selectedDay.date <= todayIso() ? (
+                      <CloseDayAction
+                        key={selectedDay.date}
+                        tripId={id}
+                        dayNumber={selectedDay.dayNumber}
+                        date={selectedDay.date}
+                      />
+                    ) : undefined
+                  }
+                  tripActions={
+                    <TripActions
+                      tripId={id}
+                      status={tripStatus}
+                      onStarted={() => {
+                        void reload();
+                        void reloadTripHeader();
+                      }}
+                    />
+                  }
+                />
+              ) : undefined
+            }
           />
         </View>
       </View>
