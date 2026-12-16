@@ -97,4 +97,16 @@ describe("mapThumbnail", () => {
     expect(points[0][0]).toBeCloseTo(WIDTH / 2)
     expect(points[0][1]).toBeCloseTo(HEIGHT / 2)
   })
+
+  it("leaves off the rows past the top of the world, repeating it sideways", () => {
+    const { zoom, tiles } = mapThumbnail([[84, -170], [80, 170]], 300, 112)
+
+    expect(zoom).toBe(0)
+    expect(tiles.length).toBeGreaterThan(1)
+    // The whole world is one tile: only its copies side by side, none above or below.
+    expect(new Set(tiles.map((tile) => tile.url))).toEqual(
+      new Set([OSM_TILE_URL.replace("{z}", "0").replace("{x}", "0").replace("{y}", "0")]),
+    )
+    expect(new Set(tiles.map((tile) => tile.top)).size).toBe(1)
+  })
 })
