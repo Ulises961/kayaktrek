@@ -220,6 +220,24 @@ describe("applyArrangement", () => {
     expect(day(applied, "d1").endPointId).toBe("bay")
   })
 
+  it.each([
+    ["the day before takes the stretch", "d2", "camp", "takeout", "d1"],
+    ["the next day takes the stretch", "d1", "cape", "cape", "d2"],
+  ])("puts a point added inside a moved stretch on its neighbours' day: %s", (_case, addedTo, after, start, expected) => {
+    const current = insertPoint(twoDayRoute(), addedTo, after, {
+      id: "new",
+      latitude: 42,
+      longitude: 3,
+      name: "new",
+      notes: null,
+      type: "position",
+    })
+
+    const applied = applyArrangement(current, startDayAt(twoDayRoute(), "d2", start))
+
+    expect(applied.points.find((p) => p.id === "new")!.dayId).toBe(expected)
+  })
+
   // The screen's draft is built from the days it draws, which leave the staging day out.
   it("leaves unassigned points at the end of the route", () => {
     const draft = startDayAt(deletePoint(twoDayRoute(), "unassigned"), "d2", "cape")

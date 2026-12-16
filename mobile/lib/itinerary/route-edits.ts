@@ -220,12 +220,12 @@ export function nearestPointInDay(
  * nearest point by straight-line distance isn't necessarily the point's
  * neighbour along the path, so a drag could re-insert it in the wrong place
  * in the sequence and garble the drawn line into a non-linear path — found
- * on-device. Route order (`orderKey`) is otherwise only ever re-derived by an
- * actual insertion (`insertPoint`, and `deletePoint`/`movePointToDay`/
- * which are a delete+insert) — a drag isn't
- * one, so it shouldn't touch order either. The legs drawn from a day's own
- * points already follow that stored order (day-route.ts's `walkPoints`), so
- * leaving it alone here is what keeps them linear through a drag.
+ * on-device. Route order (`orderKey`) is otherwise only ever re-derived when
+ * a point is inserted or removed (`insertPoint`, `deletePoint`,
+ * `movePointToDay`) — a drag is neither, so it shouldn't touch order either.
+ * The legs drawn from a day's own points already follow that stored order
+ * (day-route.ts's `walkPoints`), so leaving it alone here is what keeps them
+ * linear through a drag.
  */
 export function movePointByDrag(
   route: EditableRoute,
@@ -262,14 +262,19 @@ export function startDayAt(route: EditableRoute, dayId: string, pointId: string)
 
 /**
  * Save the day ends moved on a copy of the route: the draft decides each point's day, the
- * phone's route keeps everything else, its order and any point added since included. Types
- * follow from the boundaries that changed.
+ * phone's route keeps everything else, its order and any point added since included. A point
+ * added since, between two the draft puts on one day, is on that day too. Types follow from
+ * the boundaries that changed.
  */
 export function applyArrangement(current: EditableRoute, draft: EditableRoute): EditableRoute {
   const drafted = new Map(draft.points.map((point) => [point.id, point.dayId]))
-  const points = orderedPoints(current.points).map((point) => ({
-    ...point,
-    dayId: drafted.get(point.id) ?? point.dayId,
-  }))
+  const inOrder = orderedPoints(current.points)
+  const days = inOrder.map((point) => drafted.get(point.id))
+  const points = inOrder.map((point, i) => {
+    const before = days.slice(0, i).reverse().find((day) => day !== undefined)
+    const after = days.slice(i + 1).find((day) => day !== undefined)
+    const around = before !== undefined && before === after ? before : undefined
+    return { ...point, dayId: days[i] ?? around ?? point.dayId }
+  })
   return retype(current, settle(current, points))
 }

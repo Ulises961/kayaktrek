@@ -21,9 +21,7 @@ export function RoutePointMarker({
   const size = point.type === POINT_TYPE.STOP ? 14 : 8
 
   return (
-    // Android draws the dot into an image as the marker appears, so a new look needs a new
-    // marker. The marker's refresh() is no use here: React Native runs it before the view
-    // updates of the same frame, redrawing the old dot.
+    // Android draws the dot into an image as the marker appears, so a new look needs a new marker.
     <ViewAnnotation
       key={`${color}-${size}`}
       id={id}
