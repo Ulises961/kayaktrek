@@ -9,6 +9,7 @@ import { ITEM_STATUS, type Item } from "@shared/dtos/item"
 import { nameSaysGearType } from "@shared/inventory/format"
 import { lightTokens } from "@shared/tokens"
 
+import { CategoryFilter } from "@mobile/components/inventory/category-filter"
 import { GearTypePicker } from "@mobile/components/inventory/gear-type-picker"
 import { Button } from "@mobile/components/ui/button"
 import { Chip } from "@mobile/components/ui/chip"
@@ -262,7 +263,15 @@ export default function GearScreen() {
         testID="gear-add-open"
       />
 
+      <CategoryFilter
+        options={filters.map((filter) => ({ key: filter.slug, label: filter.name }))}
+        active={activeSlugs}
+        onToggle={toggleFilter}
+        onClear={() => setActiveSlugs([])}
+      />
+
       <ScrollView
+        testID="gear-list"
         contentContainerClassName="gap-4 p-4"
         refreshControl={
           <RefreshControl
@@ -293,36 +302,6 @@ export default function GearScreen() {
           >
             Try again
           </Button>
-        )}
-
-        {/* Same idiom as Explore's sort row: a horizontal chip rail that is visible at
-            rest rather than hidden behind a filter sheet. A kit list is short enough
-            that the filter belongs on screen beside what it filters. */}
-        {filters.length > 1 && (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerClassName="gap-2 pr-4"
-            className="max-h-11 grow-0"
-          >
-            <Chip
-              active={activeSlugs.length === 0}
-              onPress={() => setActiveSlugs([])}
-              testID="filter-all"
-            >
-              All
-            </Chip>
-            {filters.map((filter) => (
-              <Chip
-                key={filter.slug}
-                active={activeSlugs.includes(filter.slug)}
-                onPress={() => toggleFilter(filter.slug)}
-                testID={`filter-${filter.slug}`}
-              >
-                {filter.name}
-              </Chip>
-            ))}
-          </ScrollView>
         )}
 
         {items !== null && items.length === 0 ? (

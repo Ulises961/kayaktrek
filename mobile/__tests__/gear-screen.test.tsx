@@ -1,5 +1,5 @@
 import { ITEM_STATUS } from "@shared/dtos/item"
-import { fireEvent, render, waitFor } from "@testing-library/react-native"
+import { fireEvent, render, waitFor, within } from "@testing-library/react-native"
 
 import { WithCachedSurfaces } from "../test-utils/cached-surfaces"
 import { Alert } from "react-native"
@@ -134,6 +134,16 @@ describe("GearScreen", () => {
   })
 
   describe("category filters", () => {
+    // Inside the list they scrolled away with it, and filtering meant scrolling back up.
+    it("keeps the filter chips outside the list that scrolls", async () => {
+      const { findByTestId, getByTestId } = await render(<GearScreen />, { wrapper: WithCachedSurfaces })
+      await findByTestId("filter-all")
+
+      const list = within(getByTestId("gear-list"))
+      expect(list.queryByTestId("filter-all")).toBeNull()
+      expect(list.queryByTestId(`filter-${TENT.category.slug}`)).toBeNull()
+    })
+
     it("offers a filter chip per category the closet actually uses", async () => {
       // Driven by the items on hand, not the full category list: a chip that filters
       // to an empty closet is a dead control.

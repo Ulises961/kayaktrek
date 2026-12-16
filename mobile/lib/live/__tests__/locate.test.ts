@@ -1,10 +1,9 @@
 import * as Location from "expo-location"
 
-import { askForLocationAtLaunch, currentFix, forgetLaunchAsk, prepareLocation } from "../locate"
+import { currentFix, prepareLocation } from "../locate"
 
 jest.mock("expo-location", () => ({
   Accuracy: { Balanced: 3, High: 4 },
-  getForegroundPermissionsAsync: jest.fn(),
   requestForegroundPermissionsAsync: jest.fn(),
   enableNetworkProviderAsync: jest.fn(),
   hasServicesEnabledAsync: jest.fn(),
@@ -22,8 +21,6 @@ const here = {
 
 beforeEach(() => {
   jest.clearAllMocks()
-  forgetLaunchAsk()
-  location.getForegroundPermissionsAsync.mockResolvedValue(granted)
   location.requestForegroundPermissionsAsync.mockResolvedValue(granted)
   location.enableNetworkProviderAsync.mockResolvedValue(undefined)
   location.hasServicesEnabledAsync.mockResolvedValue(true)
@@ -31,42 +28,13 @@ beforeEach(() => {
   location.getLastKnownPositionAsync.mockResolvedValue(null)
 })
 
-describe("askForLocationAtLaunch", () => {
-  it("offers to switch location on, once for the life of the app", async () => {
-    await askForLocationAtLaunch()
-    await askForLocationAtLaunch()
-
-    expect(location.enableNetworkProviderAsync).toHaveBeenCalledTimes(1)
-  })
-
-  it("asks nothing of someone who has not allowed the app to see their location", async () => {
-    location.getForegroundPermissionsAsync.mockResolvedValue(denied)
-
-    await askForLocationAtLaunch()
-
-    expect(location.requestForegroundPermissionsAsync).not.toHaveBeenCalled()
-    expect(location.enableNetworkProviderAsync).not.toHaveBeenCalled()
-  })
-
-  it("takes a refusal quietly and does not ask again", async () => {
-    location.enableNetworkProviderAsync.mockRejectedValue(new Error("settings not satisfied"))
-
-    await expect(askForLocationAtLaunch()).resolves.toBeUndefined()
-    await askForLocationAtLaunch()
-
-    expect(location.enableNetworkProviderAsync).toHaveBeenCalledTimes(1)
-  })
-})
-
 describe("prepareLocation", () => {
   it("asks for the permission and offers to switch location on, every time it is asked for", async () => {
-    await askForLocationAtLaunch()
-
     await prepareLocation()
     await prepareLocation()
 
     expect(location.requestForegroundPermissionsAsync).toHaveBeenCalledTimes(2)
-    expect(location.enableNetworkProviderAsync).toHaveBeenCalledTimes(3)
+    expect(location.enableNetworkProviderAsync).toHaveBeenCalledTimes(2)
   })
 
   it("says what to do when the permission is refused, without opening the location dialog", async () => {

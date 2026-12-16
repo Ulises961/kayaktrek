@@ -12,7 +12,7 @@ const LOCATE_ZOOM = 13
 // The zoom control's own height plus a gap, so this sits on top of it.
 const ABOVE_ZOOM = 92
 
-// "Where am I": the one control that may open the phone's location dialog after launch.
+// "Where am I": the one control that may open the phone's location dialog.
 export function LocateControl({
   cameraRef,
   zoom,

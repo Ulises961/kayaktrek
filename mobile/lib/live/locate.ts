@@ -2,31 +2,12 @@ import * as Location from "expo-location"
 
 import type { OwnPosition } from "./use-own-position"
 
-// The only two places the phone's "turn on location" dialog is opened from: once when the app is
-// launched, and when the paddler presses the locate button. Every other reader of the position
-// passes `mayShowUserSettingsDialog: false`, so a screen mounting can never ask again.
+// The phone's "turn on location" dialog is opened from one place only: the paddler pressing the
+// locate button on the map. Every other reader of the position passes
+// `mayShowUserSettingsDialog: false`, so launching the app or opening a screen never asks.
 
 const FIX_TIMEOUT_MS = 15_000
 const RECENT_FIX_MS = 60_000
-
-let askedThisLaunch = false
-
-/** Forget that the launch ask happened, as a fresh process does. For tests. */
-export function forgetLaunchAsk() {
-  askedThisLaunch = false
-}
-
-/** Offers to switch location on, once per launch, to someone who already lets the app see it. */
-export async function askForLocationAtLaunch(): Promise<void> {
-  if (askedThisLaunch) return
-  askedThisLaunch = true
-  try {
-    const { status } = await Location.getForegroundPermissionsAsync()
-    if (status === "granted") await Location.enableNetworkProviderAsync()
-  } catch {
-    // Declined or unavailable: the locate button on the map is there for later.
-  }
-}
 
 /** Gets the phone ready to be located, asking for what is missing. Throws what to do about it. */
 export async function prepareLocation(): Promise<void> {

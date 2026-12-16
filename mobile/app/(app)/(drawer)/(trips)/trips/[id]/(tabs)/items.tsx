@@ -19,11 +19,14 @@ import { bucketByCategory, gearTypeNoun } from "@shared/inventory/format"
 import { palette } from "@shared/tokens"
 
 import { AddRequirementForm } from "@mobile/components/inventory/add-requirement-form"
+import { CategoryFilter } from "@mobile/components/inventory/category-filter"
 import { SetRequirementType } from "@mobile/components/inventory/set-requirement-type"
 import { Badge } from "@mobile/components/ui/badge"
 import { Button } from "@mobile/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@mobile/components/ui/card"
+import { CenteredSpinner } from "@mobile/components/ui/centered-spinner"
 import { Chip } from "@mobile/components/ui/chip"
+import { EmptyPanel } from "@mobile/components/ui/empty-panel"
 import { Row, Screen, Stack } from "@mobile/components/ui/layout"
 import { OfflineNotice } from "@mobile/components/ui/offline-notice"
 import { SectionLabel } from "@mobile/components/ui/section-label"
@@ -109,6 +112,7 @@ export default function InventoryScreen() {
   const [gearTypes, setGearTypes] = useState<GearType[]>([])
   const [coveringId, setCoveringId] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [activeCategories, setActiveCategories] = useState<string[]>([])
 
   // Live-first, cache-fallback for the "Group" tab's requirement checklist —
   // same wholesale-replace shape as logs/buddies (M9c WP6), extracted into
@@ -148,7 +152,8 @@ export default function InventoryScreen() {
       }))
     },
     saveCache: (reqs) => saveRequirementsCache(id, reqs, categoriesRef.current),
-    isCacheEmpty: (reqs) => reqs.length === 0,
+    // Synced and empty is an answer — nothing needed yet — not a missing cache.
+    isCacheEmpty: (reqs, cachedAt) => reqs.length === 0 && cachedAt === null,
     cacheKey: CACHE_KEY.tripRequirements(id),
   })
   const requirements = requirementsCache.data
@@ -196,7 +201,7 @@ export default function InventoryScreen() {
       })) as PersonalPackingItem[]
     },
     saveCache: (entries) => saveKitCache(id, entries),
-    isCacheEmpty: (entries) => entries.length === 0,
+    isCacheEmpty: (entries, cachedAt) => entries.length === 0 && cachedAt === null,
     cacheKey: CACHE_KEY.tripKit(id),
   })
   const packingItems = kitCache.data
@@ -247,6 +252,8 @@ export default function InventoryScreen() {
       // The type carries its own category, which the server takes from it.
       const created = await addRequirement(inventoryId, { name, gearTypeId })
       requirementsCache.setData((prev) => [...(prev ?? []), created])
+      // A filter could hide what was just added, which reads as the add having failed.
+      setActiveCategories([])
       return true
     } catch (err) {
       requirementsCache.setError(err instanceof Error ? err.message : "Failed to add requirement.")
@@ -446,6 +453,18 @@ export default function InventoryScreen() {
     )
   }
 
+  const buckets = bucketByCategory(requirements ?? [], (r) => r.category, categories)
+  const visibleBuckets =
+    activeCategories.length === 0
+      ? buckets
+      : buckets.filter((bucket) => activeCategories.includes(bucket.key))
+
+  function toggleCategory(key: string) {
+    setActiveCategories((current) =>
+      current.includes(key) ? current.filter((entry) => entry !== key) : [...current, key],
+    )
+  }
+
   return (
     <Screen edges={["bottom"]}>
       {header}
@@ -458,8 +477,25 @@ export default function InventoryScreen() {
         </Chip>
       </Row>
 
+      {tab === "group" && requirements === null && !error && (
+        <CenteredSpinner testID="requirements-loading" />
+      )}
+      {tab === "kit" && packingItems === null && !kitError && (
+        <CenteredSpinner testID="kit-loading" />
+      )}
+
       {tab === "group" && (
-        <ScrollView contentContainerClassName="gap-3 p-4">
+        <CategoryFilter
+          className="mt-3"
+          options={buckets}
+          active={activeCategories}
+          onToggle={toggleCategory}
+          onClear={() => setActiveCategories([])}
+        />
+      )}
+
+      {tab === "group" && (
+        <ScrollView testID="requirement-list" contentContainerClassName="gap-3 p-4">
           <OfflineNotice
             visible={requirementsCache.isOffline}
             cachedAt={requirementsCache.cachedAt}
@@ -468,9 +504,31 @@ export default function InventoryScreen() {
             Covering an item is sent when you have signal. Adding, removing and withdrawing need a
             connection.
           </OfflineNotice>
-          <AddRequirementForm gearTypes={gearTypes} disabled={isOffline} onAdd={handleAddRequirement} />
+          {/* The form waits too: until the trip arrives there is no inventory to add to. */}
+          {(requirements !== null || error) && (
+            <AddRequirementForm
+              gearTypes={gearTypes}
+              disabled={isOffline}
+              onAdd={handleAddRequirement}
+            />
+          )}
           {error && <Text className="text-sm text-destructive">{error}</Text>}
-          {bucketByCategory(requirements ?? [], (r) => r.category, categories).flatMap((bucket) => [
+          {requirements?.length === 0 && (
+            <EmptyPanel
+              icon={PackageIcon}
+              title="No requirements yet"
+              description="Add what the group needs above. Paddlers then cover it from their own gear."
+            />
+          )}
+          {/* Not "No requirements yet": they are there, the filter is hiding them. */}
+          {!!requirements?.length && visibleBuckets.length === 0 && (
+            <EmptyPanel
+              icon={PackageIcon}
+              title="Nothing in those categories"
+              description="Clear a filter to see the rest of the requirements."
+            />
+          )}
+          {visibleBuckets.flatMap((bucket) => [
             <SectionLabel
               key={`group-${bucket.key}`}
               testID="requirement-group"
@@ -645,6 +703,13 @@ export default function InventoryScreen() {
             Packing, adding and removing are saved here and sent when you have signal.
           </OfflineNotice>
           {kitError && <Text className="text-sm text-destructive">{kitError}</Text>}
+          {packingItems?.length === 0 && (
+            <EmptyPanel
+              icon={PackageCheckIcon}
+              title="Nothing in your kit yet"
+              description="What you pack for this trip is listed here."
+            />
+          )}
           {/* Same shape as a Group requirement card: the name as the title, the
               state as an icon and a labelled badge, the actions in a row below.
               The packed state used to live only in the name button's variant,
