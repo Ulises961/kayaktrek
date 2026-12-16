@@ -1,4 +1,4 @@
-import { fireEvent, render } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import type { Day } from "@shared/dtos/day";
 
@@ -215,6 +215,47 @@ describe("ItinerarySheet", () => {
     await fireEvent.press(getByLabelText("Close"));
 
     expect(onClosePoint).toHaveBeenCalled();
+  });
+});
+
+describe("ItinerarySheet — a selected point's actions", () => {
+  async function open(actions: { onEditPoint?: (id: string) => void; onDeletePoint?: (id: string) => void } = {}) {
+    const onViewPoint = jest.fn();
+    await render(
+      <ItinerarySheet
+        selectedDay={dayWithoutConditions}
+        selectedPointId="p1"
+        days={[{ ...daysWithPoint[0], points: [{ ...daysWithPoint[0].points![0], notes: "Slipway" }] }]}
+        avgSpeedKnots={2.5}
+        onClosePoint={jest.fn()}
+        onViewPoint={onViewPoint}
+        expanded={true}
+        onExpandedChange={jest.fn()}
+        {...actions}
+      />,
+    );
+    return { onViewPoint };
+  }
+
+  it("hands the point to the leader's edit and delete, and to viewing it", async () => {
+    const onEditPoint = jest.fn();
+    const onDeletePoint = jest.fn();
+    const { onViewPoint } = await open({ onEditPoint, onDeletePoint });
+
+    await fireEvent.press(screen.getByLabelText("Edit point"));
+    await fireEvent.press(screen.getByLabelText("Delete point"));
+    await fireEvent.press(screen.getByLabelText("View notes"));
+
+    expect(onEditPoint).toHaveBeenCalledWith("p1");
+    expect(onDeletePoint).toHaveBeenCalledWith("p1");
+    expect(onViewPoint).toHaveBeenCalledWith("p1");
+  });
+
+  it("offers neither edit nor delete to anyone else", async () => {
+    await open();
+
+    expect(screen.queryByLabelText("Edit point")).toBeNull();
+    expect(screen.queryByLabelText("Delete point")).toBeNull();
   });
 });
 

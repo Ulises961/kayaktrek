@@ -50,6 +50,35 @@ describe("daysFromRoute", () => {
   })
 })
 
+describe("a day or point the server has not fully filled in", () => {
+  // A point added offline can lack its position and name, and a day can arrive with no points.
+  const SPARSE: Day[] = [
+    { dayNumber: 3 },
+    { id: "d1", dayNumber: 1, points: [{ id: "bare", nextId: null }, { nextId: null }] },
+    { id: "d2", dayNumber: 2 },
+  ]
+
+  it("builds the route from what there is", () => {
+    const route = routeFromDays(SPARSE)
+
+    expect(route.days.map((day) => day.id)).toEqual(["d1", "d2"])
+    expect(route.points).toEqual([
+      expect.objectContaining({ id: "bare", latitude: null, longitude: null, name: null, notes: null, type: null }),
+    ])
+  })
+
+  it("leaves alone a day the route does not hold, and drops a point no day lists", () => {
+    const route = routeFromDays(SPARSE)
+    const unknown = { ...route.points[0], id: "elsewhere", nextId: null }
+
+    const days = daysFromRoute(SPARSE, { ...route, points: [...route.points, unknown] })
+
+    expect(days[0]).toBe(SPARSE[0])
+    expect(ids(byId(days, "d1"))).not.toContain("elsewhere")
+    expect(ids(byId(days, "d2"))).toEqual([])
+  })
+})
+
 describe("daySections", () => {
   it("lists each day in turn with its own points, numbered along the whole route", () => {
     const route = routeFromDays([...DAYS, { id: "d3", dayNumber: 3, points: [] }])

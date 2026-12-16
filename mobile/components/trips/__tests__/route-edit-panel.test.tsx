@@ -1,7 +1,11 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native"
 import { useState } from "react"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
-import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils"
+import {
+  createGestureController,
+  fireGestureHandler,
+  getByGestureTestId,
+} from "react-native-gesture-handler/jest-utils"
 
 import type { Day } from "@shared/dtos/day"
 import { formatDayDate } from "@shared/utils/date"
@@ -201,6 +205,76 @@ describe("RouteEditPanel", () => {
     await dragDay2(-48)
 
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it("marks the point a held handle is over, until it is let go", async () => {
+    await open()
+    const handle = createGestureController("day-start-drag-2")
+
+    await act(() => {
+      handle.begin()
+      handle.activate({ translationY: 0 })
+      handle.update({ translationY: -48 })
+    })
+    expect(screen.getByText("Day 2 starts here")).toBeTruthy()
+
+    // Over a header there is no point to start the day on.
+    await act(() => handle.update({ translationY: -144 }))
+    expect(screen.queryByText("Day 2 starts here")).toBeNull()
+
+    await act(() => handle.update({ translationY: -48 }))
+    await act(() => handle.end())
+    expect(screen.queryByText("Day 2 starts here")).toBeNull()
+  })
+
+  it("changes nothing when the system cancels the drag", async () => {
+    const { onChange } = await open()
+    const handle = createGestureController("day-start-drag-2")
+
+    await act(() => {
+      handle.begin()
+      handle.activate({ translationY: 0 })
+      handle.update({ translationY: -48 })
+      handle.cancel({ translationY: -48 })
+    })
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.queryByText("Day 2 starts here")).toBeNull()
+  })
+
+  it("changes nothing for a handle dragged past the last point", async () => {
+    const { onChange } = await open()
+
+    await dragDay2(400)
+
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it("names unnamed points by their kind and says when a day has none", async () => {
+    const unnamed = [
+      { ...point("a", "", "d1", "b"), name: undefined },
+      { ...point("b", "", "d1", null), name: undefined, type: "position" as const },
+    ]
+    const route = routeFromDays([
+      { ...DAY_1, points: unnamed },
+      { ...DAY_2, points: [point("camp", "Camp", "d2", null)] },
+      { id: "d3", dayNumber: 3, points: [] },
+    ])
+
+    await open({ route })
+
+    expect(screen.getByText("Stop")).toBeTruthy()
+    expect(screen.getByText("Waypoint")).toBeTruthy()
+    expect(screen.getByText("1 point")).toBeTruthy()
+    expect(screen.getByText("0 points")).toBeTruthy()
+    expect(screen.getByText(/^No points yet/)).toBeTruthy()
+  })
+
+  it("says nothing of a date a day has not got and cannot be given", async () => {
+    await open({ day: { ...DAY_1, date: null }, showStops: false })
+
+    expect(screen.queryByText("Add date")).toBeNull()
+    expect(screen.queryByText(formatDayDate("2026-06-01"))).toBeNull()
   })
 
   it("leaves the order of the points to the map", async () => {
