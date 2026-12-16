@@ -75,13 +75,14 @@ export type DayStop = {
   point: EditablePoint
   /** Its place along the whole route, from 1. */
   number: number
-  /** "start": the overnight stop the day sets off from. "end": where it stops, if a day follows. */
-  kind: "start" | "via" | "end"
-  canMoveUp: boolean
-  canMoveDown: boolean
+  /**
+   * "start": the overnight stop the day sets off from. "end": where it stops, if a day follows.
+   * "next": the following day's points past that stop, which the end can be moved onto.
+   */
+  kind: "start" | "via" | "end" | "next"
 }
 
-/** What one day is paddled through, overnight stop to overnight stop, in order. */
+/** What one day is paddled through in order, followed by what the day after it is. */
 export function dayStops(route: EditableRoute, dayId: string): DayStop[] {
   const days = numberedDays(route.days)
   const index = days.findIndex((day) => day.id === dayId)
@@ -90,21 +91,20 @@ export function dayStops(route: EditableRoute, dayId: string): DayStop[] {
   if (index < 0 || own.length === 0) return []
 
   const next = days[index + 1]
-  const nextStart = next && inOrder.find((point) => point.dayId === next.id)
-  const listed = nextStart ? [...own, nextStart] : own
-  const rows = listed.map((point, position) => ({
+  const following = next ? inOrder.filter((point) => point.dayId === next.id) : []
+  const listed = [...own, ...following]
+  // Until the next day has a point of its own, this one ends at its last.
+  const end = !next ? -1 : following.length > 0 ? own.length : own.length - 1
+  return listed.map((point, position) => ({
     point,
     number: inOrder.indexOf(point) + 1,
-    kind: (next && position === listed.length - 1
-      ? "end"
-      : index > 0 && position === 0
-        ? "start"
-        : "via") as DayStop["kind"],
-  }))
-
-  return rows.map((row, position) => ({
-    ...row,
-    canMoveUp: row.kind === "via" && rows[position - 1]?.kind === "via",
-    canMoveDown: row.kind === "via" && rows[position + 1]?.kind === "via",
+    kind:
+      position === end
+        ? "end"
+        : end >= 0 && position > end
+          ? "next"
+          : index > 0 && position === 0
+            ? "start"
+            : "via",
   }))
 }

@@ -1082,7 +1082,8 @@ export default function TripMapScreen() {
                   day={selectedDay}
                   showStops={tripState === TRIP_STATE.BUILDING}
                   dirty={!!draft}
-                  onChange={setDraft}
+                  // Held as it would be saved, so the map shows which points become stops.
+                  onChange={(next) => setDraft(applyArrangement(routeFromDays(savedDays), next))}
                   onSelectPoint={showPoint}
                   onSave={() => void saveDraft()}
                   onDiscard={() => setDraft(null)}

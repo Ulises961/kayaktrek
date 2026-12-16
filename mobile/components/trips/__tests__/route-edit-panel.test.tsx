@@ -1,4 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react-native"
+import { act, fireEvent, render, screen } from "@testing-library/react-native"
+import { GestureHandlerRootView } from "react-native-gesture-handler"
+import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils"
 
 import type { Day } from "@shared/dtos/day"
 import { formatDayDate } from "@shared/utils/date"
@@ -34,14 +36,16 @@ async function open(props: Partial<React.ComponentProps<typeof RouteEditPanel>> 
     onDiscard: jest.fn(),
     onDone: jest.fn(),
   }
-  await render(<RouteEditPanel route={ROUTE} day={DAY_1} showStops dirty={false} {...handlers} {...props} />)
+  await render(
+    <GestureHandlerRootView>
+      <RouteEditPanel route={ROUTE} day={DAY_1} showStops dirty={false} {...handlers} {...props} />
+    </GestureHandlerRootView>,
+  )
   return handlers
 }
 
-const orderOf = (route: EditableRoute) => route.points.map((p) => p.id)
-
 describe("RouteEditPanel", () => {
-  it("lists the chosen day's points up to the overnight stop it ends at", async () => {
+  it("lists the chosen day's points, where it ends, and the next day's below", async () => {
     await open()
 
     expect(screen.getByText("Day 1")).toBeTruthy()
@@ -49,7 +53,7 @@ describe("RouteEditPanel", () => {
     expect(screen.getByText("Cape")).toBeTruthy()
     expect(screen.getByText("Camp")).toBeTruthy()
     expect(screen.getByText("Day 1 ends here")).toBeTruthy()
-    expect(screen.queryByText("Take-out")).toBeNull()
+    expect(screen.getByText("Take-out")).toBeTruthy()
   })
 
   it("says where a later day sets off from", async () => {
@@ -59,29 +63,45 @@ describe("RouteEditPanel", () => {
     expect(screen.queryByText("Day 2 ends here")).toBeNull()
   })
 
-  it("moves a point within the day", async () => {
-    const { onChange } = await open()
-
-    await fireEvent.press(screen.getByLabelText("Move Put-in down"))
-
-    expect(orderOf(onChange.mock.calls[0][0])).toEqual(["cape", "putin", "camp", "takeout"])
-  })
-
-  it("moves where the day ends", async () => {
-    const { onChange } = await open()
-
-    await fireEvent.press(screen.getByLabelText("End day 1 a point earlier"))
-
-    expect(onChange.mock.calls[0][0].days.find((day) => day.id === "d1")?.endPointId).toBe("cape")
-  })
-
-  it("greys out the moves that cannot be made", async () => {
+  it("leaves the order of the points to the map", async () => {
     await open()
 
-    expect(screen.getByLabelText("Move Put-in up")).toBeDisabled()
-    expect(screen.getByLabelText("Move Cape down")).toBeDisabled()
-    expect(screen.getByLabelText("End day 1 a point earlier")).not.toBeDisabled()
-    expect(screen.getByLabelText("End day 1 a point later")).not.toBeDisabled()
+    expect(screen.queryByLabelText(/^Move /)).toBeNull()
+  })
+
+  // Rows are 48 high: the end moves by one point for each row the finger crosses.
+  async function drag(translationY: number) {
+    await act(() => {
+      fireGestureHandler(getByGestureTestId("day-end-drag"), [
+        { translationY: 0 },
+        { translationY },
+        { translationY },
+      ])
+    })
+  }
+
+  const endOfDay1 = (route: EditableRoute) => route.days.find((day) => day.id === "d1")?.endPointId
+
+  it.each([
+    ["up a row, ending the day earlier", -48, "cape"],
+    ["down a row, ending it later", 48, "takeout"],
+    ["past the top, keeping the day a leg", -500, "cape"],
+    ["past the bottom, stopping at the next day's last point", 500, "takeout"],
+  ])("drags the day's end %s", async (_case, distance, end) => {
+    const { onChange } = await open()
+
+    await drag(distance)
+
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(endOfDay1(onChange.mock.calls[0][0])).toBe(end)
+  })
+
+  it("changes nothing when the end is dropped where it was", async () => {
+    const { onChange } = await open()
+
+    await drag(10)
+
+    expect(onChange).not.toHaveBeenCalled()
   })
 
   it("picks a point to show it on the map", async () => {

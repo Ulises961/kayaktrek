@@ -1,7 +1,7 @@
 import type { Day } from "@shared/dtos/day"
 
 import { dayStops, daysFromRoute, routeFromDays } from "../route-draft"
-import { movePointWithinDay, orderedPoints, shiftDayEnd } from "../route-edits"
+import { orderedPoints, shiftDayEnd } from "../route-edits"
 
 function point(id: string, dayId: string, nextId: string | null) {
   return { id, dayId, nextId, latitude: 42, longitude: 3, name: id, type: "stop" as const }
@@ -52,34 +52,30 @@ describe("daysFromRoute", () => {
 
 describe("dayStops", () => {
   const rows = (dayId: string, route = routeFromDays(DAYS)) =>
-    dayStops(route, dayId).map((stop) => [stop.point.id, stop.kind, stop.canMoveUp, stop.canMoveDown])
+    dayStops(route, dayId).map((stop) => [stop.point.id, stop.number, stop.kind])
 
-  it("lists a first day's points and, last, the overnight stop it ends at", () => {
+  it("lists a first day's points, the overnight stop it ends at, then the next day's", () => {
     expect(rows("d1")).toEqual([
-      ["putin", "via", false, true],
-      ["cape", "via", true, false],
-      ["camp", "end", false, false],
+      ["putin", 1, "via"],
+      ["cape", 2, "via"],
+      ["camp", 3, "end"],
+      ["bay", 4, "next"],
+      ["takeout", 5, "next"],
     ])
   })
 
   it("lists a later day from the overnight stop it starts at to the finish", () => {
     expect(rows("d2")).toEqual([
-      ["camp", "start", false, false],
-      ["bay", "via", false, true],
-      ["takeout", "via", true, false],
+      ["camp", 3, "start"],
+      ["bay", 4, "via"],
+      ["takeout", 5, "via"],
     ])
   })
 
   it("ends a day at its own last point while the next day has none", () => {
     const route = routeFromDays([...DAYS, { id: "d3", dayNumber: 3, points: [] }])
 
-    expect(rows("d2", route).at(-1)).toEqual(["takeout", "end", false, false])
+    expect(rows("d2", route).at(-1)).toEqual(["takeout", 5, "end"])
     expect(rows("d3", route)).toEqual([])
-  })
-
-  it("follows a reorder", () => {
-    const route = movePointWithinDay(routeFromDays(DAYS), "bay", 1)
-
-    expect(rows("d2", route).map(([id]) => id)).toEqual(["camp", "takeout", "bay"])
   })
 })

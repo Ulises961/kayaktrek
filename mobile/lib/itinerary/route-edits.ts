@@ -222,7 +222,7 @@ export function nearestPointInDay(
  * in the sequence and garble the drawn line into a non-linear path — found
  * on-device. Route order (`orderKey`) is otherwise only ever re-derived by an
  * actual insertion (`insertPoint`, and `deletePoint`/`movePointToDay`/
- * `movePointWithinDay`, which are a delete+insert or a swap) — a drag isn't
+ * which are a delete+insert) — a drag isn't
  * one, so it shouldn't touch order either. The legs drawn from a day's own
  * points already follow that stored order (day-route.ts's `walkPoints`), so
  * leaving it alone here is what keeps them linear through a drag.
@@ -237,31 +237,12 @@ export function movePointByDrag(
 }
 
 /**
- * Swap a point with its neighbour in the same day: -1 earlier, 1 later. The overnight stop a
- * day starts from stays put, since it is where the day before ends (see shiftDayEnd).
+ * Move where a day ends by `steps` points along the route: negative earlier, handing points to
+ * the next day, positive later, taking them from it. A day keeps at least one leg, and nothing
+ * past the next day's own points is touched. The route itself is returned when the end cannot
+ * move that far. Point types are settled on saving (applyArrangement).
  */
-export function movePointWithinDay(route: EditableRoute, pointId: string, direction: -1 | 1): EditableRoute {
-  const inOrder = orderedPoints(route.points)
-  const index = inOrder.findIndex((point) => point.id === pointId)
-  const other = index + direction
-  if (index < 0 || other < 0 || other >= inOrder.length) return route
-  if (inOrder[other].dayId !== inOrder[index].dayId) return route
-  const overnightStops = new Set(
-    numberedInOrder(route.days)
-      .slice(1)
-      .map((day) => inOrder.find((point) => point.dayId === day.id)?.id),
-  )
-  if (overnightStops.has(pointId) || overnightStops.has(inOrder[other].id)) return route
-  ;[inOrder[index], inOrder[other]] = [inOrder[other], inOrder[index]]
-  return retype(route, settle(route, inOrder))
-}
-
-/**
- * Move where a day ends by one point: -1 earlier, handing points to the next day, 1 later,
- * taking one from it. A day keeps at least one leg, and nothing past the next day's own points
- * is touched. The route itself is returned when the end cannot move that way.
- */
-export function shiftDayEnd(route: EditableRoute, dayId: string, direction: -1 | 1): EditableRoute {
+export function shiftDayEnd(route: EditableRoute, dayId: string, steps: number): EditableRoute {
   const days = numberedInOrder(route.days)
   const next = days[days.findIndex((day) => day.id === dayId) + 1]
   const inOrder = orderedPoints(route.points)
@@ -271,38 +252,25 @@ export function shiftDayEnd(route: EditableRoute, dayId: string, direction: -1 |
   const beyond = inOrder.findIndex((point, i) => i > first && point.dayId !== dayId && point.dayId !== next.id)
   const stop = beyond < 0 ? inOrder.length : beyond
   const nextStart = inOrder.findIndex((point) => point.dayId === next.id)
-  const target = (nextStart >= 0 ? nextStart : stop - 1) + direction
+  const target = (nextStart >= 0 ? nextStart : stop - 1) + steps
   if (target <= first || target >= stop) return route
 
   const reassigned = inOrder.map((point, i) =>
     i <= first || i >= stop ? point : { ...point, dayId: i < target ? dayId : next.id },
   )
-  return retype(route, settle(route, reassigned))
+  return settle(route, reassigned)
 }
 
 /**
- * Save a rearrangement made on a copy of the route: the draft decides each point's order, day
- * and type, the phone's route keeps everything else about it. A point added since the draft was
- * taken stays after the one it followed, and unassigned points stay at the end.
+ * Save the day ends moved on a copy of the route: the draft decides each point's day, the
+ * phone's route keeps everything else, its order and any point added since included. Types
+ * follow from the boundaries that changed.
  */
 export function applyArrangement(current: EditableRoute, draft: EditableRoute): EditableRoute {
-  const staging = new Set(current.days.filter((day) => day.dayNumber === 0).map((day) => day.id))
-  const all = orderedPoints(current.points)
-  const planned = all.filter((point) => !staging.has(point.dayId))
-  const held = new Map(planned.map((point) => [point.id, point]))
-
-  const arranged = orderedPoints(draft.points).flatMap((point) => {
-    const now = held.get(point.id)
-    return now ? [{ ...now, dayId: point.dayId, type: point.type }] : []
-  })
-  const placed = new Set(arranged.map((point) => point.id))
-  planned.forEach((point, index) => {
-    if (placed.has(point.id)) return
-    const previous = planned[index - 1]
-    const at = previous ? arranged.findIndex((entry) => entry.id === previous.id) + 1 : 0
-    arranged.splice(at, 0, point)
-    placed.add(point.id)
-  })
-
-  return settle(current, [...arranged, ...all.filter((point) => staging.has(point.dayId))])
+  const drafted = new Map(draft.points.map((point) => [point.id, point.dayId]))
+  const points = orderedPoints(current.points).map((point) => ({
+    ...point,
+    dayId: drafted.get(point.id) ?? point.dayId,
+  }))
+  return retype(current, settle(current, points))
 }
