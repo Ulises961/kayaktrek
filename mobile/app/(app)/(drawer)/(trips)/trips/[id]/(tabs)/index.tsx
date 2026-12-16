@@ -28,7 +28,6 @@ import {
 import type { Day } from "@shared/dtos/day";
 import { POINT_TYPE } from "@shared/dtos/point";
 import { TRIP_STATE } from "@shared/dtos/trip";
-import { getDayColor } from "@shared/itinerary/colors";
 import { lightTokens, palette } from "@shared/tokens";
 import { todayIso } from "@shared/utils/date";
 
@@ -41,6 +40,7 @@ import { collapsedSheetHeight, ItinerarySheet } from "@mobile/components/trips/i
 import { MapEditControl } from "@mobile/components/trips/map-edit-control";
 import { MapVelocityOverlay } from "@mobile/components/trips/map-velocity-overlay";
 import { RouteEditPanel } from "@mobile/components/trips/route-edit-panel";
+import { RoutePointMarker } from "@mobile/components/trips/route-point-marker";
 import { TripActions } from "@mobile/components/trips/trip-actions";
 import { useOverlayLayers } from "@mobile/lib/weather/use-overlay-layers";
 import { UndoSnackbar } from "@mobile/components/trips/undo-snackbar";
@@ -357,7 +357,7 @@ export default function TripMapScreen() {
       leaveEditing();
       return;
     }
-    Alert.alert("Save the new order?", "You rearranged the route and have not saved it.", [
+    Alert.alert("Save the new day ends?", "You moved where a day ends and have not saved it.", [
       { text: "Keep editing", style: "cancel" },
       {
         text: "Discard",
@@ -878,10 +878,10 @@ export default function TripMapScreen() {
             )}
 
             {routePoints.map((point, index) => (
-              <ViewAnnotation
+              <RoutePointMarker
                 key={point.id ?? index}
                 id={point.id ?? String(index)}
-                lngLat={[point.longitude, point.latitude]}
+                point={point}
                 // Edit mode only, and only the selected point: any point being draggable let a
                 // swipe or pan that crossed one carry it off. Tap a point, then drag it.
                 draggable={isPointDraggable({
@@ -905,40 +905,7 @@ export default function TripMapScreen() {
                   setDragPreview({ latitude, longitude });
                 }}
                 onDragEnd={(event) => point.id && void handlePointDragEnd(point.id, event, point)}
-              >
-                {/* MapLibre's native marker view sizes its tap area to exactly its
-                  children's rendered bounds — no padding/hit-slop of its own (confirmed
-                  by reading Marker.js; ViewAnnotation shares the same underlying native
-                  point-annotation component, so treat this as still true until checked
-                  on-device — M34 WP1's own risk note). The visible dot is 8-14px,
-                  unusably small to tap on a real device (found on-device: taps were
-                  landing on nothing), so the touch target is this 32px box, with the
-                  dot centered inside it. */}
-                <View
-                  style={{
-                    width: 32,
-                    height: 32,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  {/* Colored by owning day (getDayColor), not by point type, per M9l WP1 —
-                    the stop-vs-position distinction moves to size/shape instead: stops
-                    are a larger ring, positions a smaller dot. Split-ring boundary
-                    markers (web's two-tone stop at a shared overnight point) are a
-                    flagged follow-up, not this WP's acceptance bar. */}
-                  <View
-                    style={{
-                      width: point.type === "stop" ? 14 : 8,
-                      height: point.type === "stop" ? 14 : 8,
-                      borderRadius: point.type === "stop" ? 7 : 4,
-                      backgroundColor: getDayColor(point.dayNumber),
-                      borderWidth: 2,
-                      borderColor: "white",
-                    }}
-                  />
-                </View>
-              </ViewAnnotation>
+              />
             ))}
 
             {draftPoint && (
