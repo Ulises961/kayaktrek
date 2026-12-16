@@ -1,11 +1,11 @@
 import { render, waitFor } from "@testing-library/react-native"
+import * as Location from "expo-location"
 
 import { WithCachedSurfaces } from "../test-utils/cached-surfaces"
 
 import AppLayout from "../app/(app)/_layout"
 import { useAuth } from "../lib/auth/auth-context"
 import { startSyncTrigger } from "../lib/db/sync-trigger"
-import { askForLocationAtLaunch } from "../lib/live/locate"
 import { startTripChanges } from "../lib/live/trip-changes"
 
 jest.mock("../lib/auth/auth-context", () => ({
@@ -20,8 +20,10 @@ jest.mock("../lib/db/sync-trigger", () => ({
   startSyncTrigger: jest.fn(),
 }))
 
-jest.mock("../lib/live/locate", () => ({
-  askForLocationAtLaunch: jest.fn(),
+jest.mock("expo-location", () => ({
+  getForegroundPermissionsAsync: jest.fn(async () => ({ status: "granted" })),
+  requestForegroundPermissionsAsync: jest.fn(async () => ({ status: "granted" })),
+  enableNetworkProviderAsync: jest.fn(async () => undefined),
 }))
 
 // AppLayout's own job is the auth-gate branching, not the drawer navigator it hands
@@ -54,19 +56,17 @@ describe("AppLayout", () => {
     mockUseAuth.mockReset()
     mockStartSyncTrigger.mockReset()
     mockStartSyncTrigger.mockReturnValue(jest.fn())
-    jest.mocked(askForLocationAtLaunch).mockReset()
+    jest.clearAllMocks()
   })
 
-  it("offers to switch location on once signed in, and not before", async () => {
-    mockUseAuth.mockReturnValue({ status: "unauthenticated" })
-    const signedOut = await render(<AppLayout />, { wrapper: WithCachedSurfaces })
-    expect(askForLocationAtLaunch).not.toHaveBeenCalled()
-    await signedOut.unmount()
-
+  // Only the map's locate button may open a location dialog.
+  it("asks nothing about location on the way in", async () => {
     mockUseAuth.mockReturnValue({ status: "authenticated" })
+
     await render(<AppLayout />, { wrapper: WithCachedSurfaces })
 
-    expect(askForLocationAtLaunch).toHaveBeenCalledTimes(1)
+    expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled()
+    expect(Location.enableNetworkProviderAsync).not.toHaveBeenCalled()
   })
 
   it("shows a loading indicator while auth status is unresolved", async () => {
