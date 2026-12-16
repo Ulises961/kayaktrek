@@ -15,6 +15,7 @@ import {
   type ConnectionDirection,
 } from "@mobile/components/paddlers/connection-row"
 import { PaddlerResultCard } from "@mobile/components/paddlers/paddler-result-card"
+import { CenteredSpinner } from "@mobile/components/ui/centered-spinner"
 import { Chip } from "@mobile/components/ui/chip"
 import { EmptyPanel } from "@mobile/components/ui/empty-panel"
 import { Input } from "@mobile/components/ui/input"
@@ -266,6 +267,13 @@ export default function PaddlersScreen() {
             returnKeyType="search"
           />
         </Stack>
+      )}
+
+      {tab === "buddies" && results === null && !searchError && connections === null && !connectionsError && (
+        <CenteredSpinner testID="buddies-loading" />
+      )}
+      {tab === "blocked" && blocks === null && !blocksError && (
+        <CenteredSpinner testID="blocked-loading" />
       )}
 
       {/* While a search is on screen its results take the list's place; emptying the bar

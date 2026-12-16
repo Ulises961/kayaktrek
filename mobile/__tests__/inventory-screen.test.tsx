@@ -27,6 +27,7 @@ import { getTrip } from "../lib/trips/actions"
 import { loadGearCache } from "../lib/db/gear-cache"
 import { loadKitCache, saveKitCache } from "../lib/db/kit-cache"
 import { loadRequirementsCache } from "../lib/db/requirements-cache"
+import { readCachedAt } from "../lib/db/cache-freshness"
 import {
   queueContribution,
   queuePackingAdd,
@@ -201,6 +202,9 @@ beforeEach(() => {
   mockQueuePackingRemove.mockClear()
   mockQueueContribution.mockClear()
   mockUseIsOffline.mockReturnValue(false)
+  ;(readCachedAt as jest.Mock)
+    .mockReset()
+    .mockResolvedValue(new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString())
 })
 
 // Same bug the Gear screen had: only loading from the cache disabled the
@@ -509,6 +513,7 @@ describe("InventoryScreen — group requirements", () => {
   })
 
   it("shows the generic error when the fetch fails and nothing is cached", async () => {
+    ;(readCachedAt as jest.Mock).mockResolvedValueOnce(null)
     mockGetTrip.mockRejectedValue(new Error("Could not reach the server."))
     mockLoadRequirementsCache.mockResolvedValue([])
 
@@ -581,6 +586,81 @@ describe("InventoryScreen — group requirements", () => {
         "Uncategorised",
       ])
     })
+  })
+})
+
+// The Gear screen's category chips, on the group checklist.
+describe("InventoryScreen — category filter", () => {
+  const AID = { ...NEEDED_REQUIREMENT, category: "first_aid" }
+  const TOW = { ...NEEDED_REQUIREMENT, id: "req-3", name: "Tow rope", category: "gear" }
+  const UNFILED = { ...NEEDED_REQUIREMENT, id: "req-4", name: "Tent", category: null }
+
+  async function open(requirements: object[]) {
+    mockGetItemCategories.mockResolvedValue([
+      { slug: "gear", name: "Gear" },
+      { slug: "first_aid", name: "First Aid" },
+    ])
+    mockGetTrip.mockResolvedValue({ id: "trip-1", inventory: { id: "inv-1", requirements } })
+    const screen = await render(<InventoryScreen />, { wrapper: WithCachedSurfaces })
+    await screen.findByText(requirements.length ? "First aid kit" : "No requirements yet")
+    return screen
+  }
+
+  it("offers a chip per category in use, outside the list that scrolls", async () => {
+    const { getByTestId } = await open([AID, TOW, UNFILED])
+
+    expect(getByTestId("filter-first_aid")).toBeTruthy()
+    expect(getByTestId("filter-gear")).toBeTruthy()
+    expect(getByTestId("filter-uncategorised")).toBeTruthy()
+    expect(within(getByTestId("requirement-list")).queryByTestId("filter-all")).toBeNull()
+  })
+
+  it("offers no filter when there is only one category", async () => {
+    const { queryByTestId } = await open([AID])
+
+    expect(queryByTestId("filter-all")).toBeNull()
+  })
+
+  it("shows the chosen categories only, and everything again from All", async () => {
+    const { getByTestId, getByText, queryByText } = await open([AID, TOW, UNFILED])
+
+    await fireEvent.press(getByTestId("filter-gear"))
+    expect(getByText("Tow rope")).toBeTruthy()
+    expect(queryByText("First aid kit")).toBeNull()
+    expect(queryByText("Tent")).toBeNull()
+
+    await fireEvent.press(getByTestId("filter-uncategorised"))
+    expect(getByText("Tent")).toBeTruthy()
+
+    await fireEvent.press(getByTestId("filter-all"))
+    expect(getByText("First aid kit")).toBeTruthy()
+  })
+
+  it("keeps All in reach when the filtered category empties", async () => {
+    mockRemoveRequirement.mockResolvedValue(undefined)
+    const { getByTestId, getByText, findByText } = await open([AID, TOW])
+
+    await fireEvent.press(getByTestId("filter-gear"))
+    await fireEvent.press(getByText("Remove"))
+
+    expect(await findByText("Nothing in those categories")).toBeTruthy()
+    await fireEvent.press(getByTestId("filter-all"))
+    expect(getByText("First aid kit")).toBeTruthy()
+  })
+
+  it("clears the filter when a requirement is added, so the new one shows", async () => {
+    mockGetGearTypes.mockResolvedValue([PADDLE])
+    mockAddRequirement.mockResolvedValue({ ...AID, id: "req-new", name: "Paddle" })
+    const { getByTestId, getByText, getByPlaceholderText, findByText, queryByText } = await open([AID, TOW])
+    await waitFor(() => expect(mockGetGearTypes).toHaveBeenCalled())
+
+    await fireEvent.press(getByTestId("filter-gear"))
+    expect(queryByText("First aid kit")).toBeNull()
+    await fireEvent.changeText(getByPlaceholderText("Add a requirement"), "Paddle")
+    await fireEvent.press(getByText("Add"))
+
+    expect(await findByText("Paddle")).toBeTruthy()
+    expect(getByText("First aid kit")).toBeTruthy()
   })
 })
 
@@ -899,6 +979,7 @@ describe("InventoryScreen — offline kit and gear", () => {
   })
 
   it("surfaces the error when the kit fetch fails and nothing is cached", async () => {
+    ;(readCachedAt as jest.Mock).mockResolvedValue(null)
     mockLoadKitCache.mockResolvedValue([])
 
     const { findByText, getByText } = await render(<InventoryScreen />, { wrapper: WithCachedSurfaces })
@@ -1066,5 +1147,85 @@ describe("InventoryScreen — covering not sent yet", () => {
 
     expect(await findByText("Second spare")).toBeTruthy()
     expect(queryByText("Bring my Spare paddle")).toBeNull()
+  })
+})
+
+// Both lists are null until the server answers; the screen used to be blank for that long.
+describe("InventoryScreen — while loading and when empty", () => {
+  const pending = () => new Promise<never>(() => {})
+  const NO_REQUIREMENTS = { id: "trip-1", inventory: { id: "inv-1", requirements: [] } }
+
+  it("shows a spinner in place of the form until the requirements arrive", async () => {
+    mockGetTrip.mockReturnValue(pending())
+
+    const { findByTestId, queryByPlaceholderText, queryByText } = await render(<InventoryScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+
+    expect(await findByTestId("requirements-loading")).toBeTruthy()
+    // Adding before the trip has arrived has no inventory to add to.
+    expect(queryByPlaceholderText("Add a requirement")).toBeNull()
+    expect(queryByText("No requirements yet")).toBeNull()
+  })
+
+  it("says there are no requirements once the server answers with none", async () => {
+    mockGetTrip.mockResolvedValue(NO_REQUIREMENTS)
+
+    const { findByText, getByPlaceholderText, queryByTestId } = await render(<InventoryScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+
+    expect(await findByText("No requirements yet")).toBeTruthy()
+    expect(getByPlaceholderText("Add a requirement")).toBeTruthy()
+    expect(queryByTestId("requirements-loading")).toBeNull()
+  })
+
+  it("shows a synced empty list offline as empty, not as an error", async () => {
+    mockGetTrip.mockRejectedValue(new Error("Could not reach the server."))
+
+    const { findByText, queryByText } = await render(<InventoryScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+
+    expect(await findByText("No requirements yet")).toBeTruthy()
+    expect(queryByText("Could not reach the server.")).toBeNull()
+  })
+
+  it("shows the error without a spinner or an empty panel when nothing was ever synced", async () => {
+    ;(readCachedAt as jest.Mock).mockResolvedValue(null)
+    mockGetTrip.mockRejectedValue(new Error("Server exploded."))
+
+    const { findByText, queryByTestId, queryByText } = await render(<InventoryScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+
+    expect(await findByText("Server exploded.")).toBeTruthy()
+    expect(queryByTestId("requirements-loading")).toBeNull()
+    expect(queryByText("No requirements yet")).toBeNull()
+  })
+
+  it("shows a spinner until the kit arrives", async () => {
+    mockGetTrip.mockResolvedValue(NO_REQUIREMENTS)
+    mockGetPackingItems.mockReturnValue(pending())
+
+    const { findByTestId, getByText, queryByText } = await render(<InventoryScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+    await fireEvent.press(getByText("My kit"))
+
+    expect(await findByTestId("kit-loading")).toBeTruthy()
+    expect(queryByText("Nothing in your kit yet")).toBeNull()
+  })
+
+  it("says the kit is empty once the server answers with nothing", async () => {
+    mockGetTrip.mockResolvedValue(NO_REQUIREMENTS)
+
+    const { findByText, getByText, queryByTestId } = await render(<InventoryScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+    await fireEvent.press(getByText("My kit"))
+
+    expect(await findByText("Nothing in your kit yet")).toBeTruthy()
+    expect(queryByTestId("kit-loading")).toBeNull()
   })
 })

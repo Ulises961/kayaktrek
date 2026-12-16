@@ -416,3 +416,53 @@ describe("PaddlersScreen — blocked tab", () => {
     expect(mockUnblockPaddler).not.toHaveBeenCalled()
   })
 })
+
+// The lists are null until the server answers; the screen used to be blank for that long.
+describe("PaddlersScreen — while loading", () => {
+  const pending = () => new Promise<never>(() => {})
+
+  it("shows a spinner, not the empty panel, until the buddies arrive", async () => {
+    mockListConnections.mockReturnValue(pending())
+
+    const { findByTestId, queryByText } = await render(<PaddlersScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+
+    expect(await findByTestId("buddies-loading")).toBeTruthy()
+    expect(queryByText("No buddies yet")).toBeNull()
+  })
+
+  it("replaces the spinner with the empty panel once the server answers", async () => {
+    const { findByText, queryByTestId } = await render(<PaddlersScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+
+    expect(await findByText("No buddies yet")).toBeTruthy()
+    expect(queryByTestId("buddies-loading")).toBeNull()
+  })
+
+  it("shows the error without a spinner when the fetch fails", async () => {
+    // Never synced: a synced copy, even an empty one, is shown instead of the error.
+    mockReadCachedAt.mockResolvedValue(null)
+    mockListConnections.mockRejectedValue(new Error("Server exploded."))
+
+    const { findByText, queryByTestId } = await render(<PaddlersScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+
+    expect(await findByText("Server exploded.")).toBeTruthy()
+    expect(queryByTestId("buddies-loading")).toBeNull()
+  })
+
+  it("shows a spinner until the blocklist arrives", async () => {
+    mockListBlocks.mockReturnValue(pending())
+
+    const { findByTestId, getByText, queryByText } = await render(<PaddlersScreen />, {
+      wrapper: WithCachedSurfaces,
+    })
+    await fireEvent.press(getByText("Blocked"))
+
+    expect(await findByTestId("blocked-loading")).toBeTruthy()
+    expect(queryByText("No blocked paddlers")).toBeNull()
+  })
+})
