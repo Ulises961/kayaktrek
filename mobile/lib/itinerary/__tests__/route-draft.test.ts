@@ -56,7 +56,7 @@ describe("a day or point the server has not fully filled in", () => {
     { dayNumber: 3 },
     { id: "d1", dayNumber: 1, points: [{ id: "bare", nextId: null }, { nextId: null }] },
     { id: "d2", dayNumber: 2 },
-  ]
+  ] as Day[]
 
   it("builds the route from what there is", () => {
     const route = routeFromDays(SPARSE)
