@@ -237,26 +237,25 @@ export function movePointByDrag(
 }
 
 /**
- * Move where a day ends by `steps` points along the route: negative earlier, handing points to
- * the next day, positive later, taking them from it. A day keeps at least one leg, and nothing
- * past the next day's own points is touched. The route itself is returned when the end cannot
- * move that far. Point types are settled on saving (applyArrangement).
+ * Make `dayId` start at `pointId`, a point of its own or of the day before: the two hand each
+ * other the points on the way. The day before keeps at least one leg. The route itself is
+ * returned when the day cannot start there. Point types are settled on saving
+ * (applyArrangement).
  */
-export function shiftDayEnd(route: EditableRoute, dayId: string, steps: number): EditableRoute {
+export function startDayAt(route: EditableRoute, dayId: string, pointId: string): EditableRoute {
   const days = numberedInOrder(route.days)
-  const next = days[days.findIndex((day) => day.id === dayId) + 1]
-  const inOrder = orderedPoints(route.points)
-  const first = inOrder.findIndex((point) => point.dayId === dayId)
-  if (!next || first < 0 || !days.some((day) => day.id === dayId)) return route
+  const previous = days[days.findIndex((day) => day.id === dayId) - 1]
+  if (!previous) return route
 
-  const beyond = inOrder.findIndex((point, i) => i > first && point.dayId !== dayId && point.dayId !== next.id)
-  const stop = beyond < 0 ? inOrder.length : beyond
-  const nextStart = inOrder.findIndex((point) => point.dayId === next.id)
-  const target = (nextStart >= 0 ? nextStart : stop - 1) + steps
-  if (target <= first || target >= stop) return route
+  const inOrder = orderedPoints(route.points)
+  const between = (point: EditablePoint) => point.dayId === previous.id || point.dayId === dayId
+  const first = inOrder.findIndex((point) => point.dayId === previous.id)
+  const target = inOrder.findIndex((point) => point.id === pointId)
+  if (first < 0 || target <= first || !between(inOrder[target])) return route
+  if (target === inOrder.findIndex((point) => point.dayId === dayId)) return route
 
   const reassigned = inOrder.map((point, i) =>
-    i <= first || i >= stop ? point : { ...point, dayId: i < target ? dayId : next.id },
+    between(point) ? { ...point, dayId: i < target ? previous.id : dayId } : point,
   )
   return settle(route, reassigned)
 }

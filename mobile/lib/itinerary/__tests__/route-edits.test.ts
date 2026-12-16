@@ -9,7 +9,7 @@ import {
   movePointToDay,
   nearestPointInDay,
   orderedPoints,
-  shiftDayEnd,
+  startDayAt,
 } from "../route-edits"
 
 // A two-day route. The overnight stop (camp) ends day 1 and starts day 2; like
@@ -126,10 +126,10 @@ describe("movePointToDay", () => {
   })
 })
 
-// M46: the overnight stop a day ends at is moved along the route, which never reorders it.
-describe("shiftDayEnd", () => {
-  it("ends the day one point later, taking the point from the next day", () => {
-    const edited = shiftDayEnd(twoDayRoute(), "d1", 1)
+// M46: the overnight stop a day sets off from is moved along the route, which never reorders it.
+describe("startDayAt", () => {
+  it("starts the day later, giving the day before the points above", () => {
+    const edited = startDayAt(twoDayRoute(), "d2", "bay")
 
     expect(day(edited, "d1").endPointId).toBe("bay")
     expect(day(edited, "d2")).toMatchObject({ startPointId: "bay", endPointId: "takeout" })
@@ -137,26 +137,19 @@ describe("shiftDayEnd", () => {
     expect(order(edited)).toEqual(order(twoDayRoute()))
   })
 
-  it("ends the day one point earlier, handing the rest to the next day", () => {
-    const edited = shiftDayEnd(twoDayRoute(), "d1", -1)
+  it("starts the day earlier, taking points from the day before", () => {
+    const edited = startDayAt(twoDayRoute(), "d2", "cape")
 
     expect(day(edited, "d1").endPointId).toBe("cape")
     expect(day(edited, "d2").startPointId).toBe("cape")
     expect(edited.points.find((p) => p.id === "camp")!.dayId).toBe("d2")
   })
 
-  it("moves the end several points at once", () => {
-    const edited = shiftDayEnd(twoDayRoute(), "d1", 2)
-
-    expect(day(edited, "d1").endPointId).toBe("takeout")
-    expect(edited.points.find((p) => p.id === "bay")!.dayId).toBe("d1")
-  })
-
   it("hands the tail of the route to a day that has no points yet", () => {
     const route = twoDayRoute()
     route.days.push({ id: "d3", dayNumber: 3, date: null, startPointId: null, endPointId: null })
 
-    const edited = shiftDayEnd(route, "d2", -1)
+    const edited = startDayAt(route, "d3", "bay")
 
     expect(day(edited, "d2").endPointId).toBe("bay")
     expect(day(edited, "d3")).toMatchObject({ startPointId: "bay", endPointId: "takeout" })
@@ -164,19 +157,14 @@ describe("shiftDayEnd", () => {
   })
 
   it.each([
-    ["past the next day's last point", "d1", [1, 1, 1], "takeout"],
-    ["onto the day's own first point", "d1", [-1, -1], "cape"],
-  ] as const)("stops %s", (_case, dayId, steps, lastEnd) => {
-    let route = twoDayRoute()
-    for (const step of steps) route = shiftDayEnd(route, dayId, step)
-
-    expect(day(route, dayId).endPointId).toBe(lastEnd)
-  })
-
-  it("has no end to move on the last day", () => {
+    ["the first day, which starts with the route", "d1", "cape"],
+    ["onto the day before's first point, which would leave it no leg", "d2", "putin"],
+    ["onto a point of neither day", "d2", "unassigned"],
+    ["where it already starts", "d2", "camp"],
+  ])("leaves the route alone for %s", (_case, dayId, pointId) => {
     const route = twoDayRoute()
 
-    expect(shiftDayEnd(route, "d2", -1)).toBe(route)
+    expect(startDayAt(route, dayId, pointId)).toBe(route)
   })
 })
 
@@ -187,16 +175,16 @@ describe("applyArrangement", () => {
     const current = twoDayRoute()
     current.points = current.points.map((p) => (p.id === "cape" ? { ...p, type: "position" } : p))
 
-    const applied = applyArrangement(current, shiftDayEnd(current, "d1", -1))
+    const applied = applyArrangement(current, startDayAt(current, "d2", "cape"))
 
     expect(typeOf(applied, "cape")).toBe("stop")
     expect(typeOf(applied, "camp")).toBe("position")
   })
 
-  it("leaves the types of the points the end only passed over", () => {
+  it("leaves the types of the points the stop only passed over", () => {
     const current = twoDayRoute()
 
-    const draft = shiftDayEnd(shiftDayEnd(current, "d1", -1), "d1", 1)
+    const draft = startDayAt(startDayAt(current, "d2", "cape"), "d2", "camp")
 
     expect(applyArrangement(current, draft).points.map((p) => p.type)).toEqual(
       current.points.map((p) => p.type),
@@ -205,7 +193,7 @@ describe("applyArrangement", () => {
 
   it("takes the days of the draft and keeps the phone's newer details", () => {
     const current = editPoint(twoDayRoute(), "cape", { name: "Renamed since", latitude: 43 })
-    const draft = shiftDayEnd(twoDayRoute(), "d1", -1)
+    const draft = startDayAt(twoDayRoute(), "d2", "cape")
 
     const applied = applyArrangement(current, draft)
 
@@ -226,7 +214,7 @@ describe("applyArrangement", () => {
       "cape",
     )
 
-    const applied = applyArrangement(current, shiftDayEnd(twoDayRoute(), "d1", 1))
+    const applied = applyArrangement(current, startDayAt(twoDayRoute(), "d2", "bay"))
 
     expect(order(applied)).toEqual(["putin", "camp", "bay", "new", "takeout", "unassigned"])
     expect(day(applied, "d1").endPointId).toBe("bay")
@@ -234,7 +222,7 @@ describe("applyArrangement", () => {
 
   // The screen's draft is built from the days it draws, which leave the staging day out.
   it("leaves unassigned points at the end of the route", () => {
-    const draft = shiftDayEnd(deletePoint(twoDayRoute(), "unassigned"), "d1", -1)
+    const draft = startDayAt(deletePoint(twoDayRoute(), "unassigned"), "d2", "cape")
 
     const applied = applyArrangement(twoDayRoute(), draft)
 

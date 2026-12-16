@@ -1,7 +1,7 @@
 import type { Day } from "@shared/dtos/day"
 
-import { dayStops, daysFromRoute, routeFromDays } from "../route-draft"
-import { orderedPoints, shiftDayEnd } from "../route-edits"
+import { daySections, daysFromRoute, routeFromDays } from "../route-draft"
+import { orderedPoints, startDayAt } from "../route-edits"
 
 function point(id: string, dayId: string, nextId: string | null) {
   return { id, dayId, nextId, latitude: 42, longitude: 3, name: id, type: "stop" as const }
@@ -34,7 +34,7 @@ describe("daysFromRoute", () => {
       points: day.points?.map((p) => (p.id === "camp" ? { ...p, images: [PHOTO] } : p)),
     }))
 
-    const days = daysFromRoute(withPhoto, shiftDayEnd(routeFromDays(withPhoto), "d1", 1))
+    const days = daysFromRoute(withPhoto, startDayAt(routeFromDays(withPhoto), "d2", "bay"))
 
     expect(ids(byId(days, "d1"))).toEqual(["putin", "cape", "camp"])
     expect(ids(byId(days, "d2"))).toEqual(["bay", "takeout"])
@@ -50,32 +50,16 @@ describe("daysFromRoute", () => {
   })
 })
 
-describe("dayStops", () => {
-  const rows = (dayId: string, route = routeFromDays(DAYS)) =>
-    dayStops(route, dayId).map((stop) => [stop.point.id, stop.number, stop.kind])
-
-  it("lists a first day's points, the overnight stop it ends at, then the next day's", () => {
-    expect(rows("d1")).toEqual([
-      ["putin", 1, "via"],
-      ["cape", 2, "via"],
-      ["camp", 3, "end"],
-      ["bay", 4, "next"],
-      ["takeout", 5, "next"],
-    ])
-  })
-
-  it("lists a later day from the overnight stop it starts at to the finish", () => {
-    expect(rows("d2")).toEqual([
-      ["camp", 3, "start"],
-      ["bay", 4, "via"],
-      ["takeout", 5, "via"],
-    ])
-  })
-
-  it("ends a day at its own last point while the next day has none", () => {
+describe("daySections", () => {
+  it("lists each day in turn with its own points, numbered along the whole route", () => {
     const route = routeFromDays([...DAYS, { id: "d3", dayNumber: 3, points: [] }])
 
-    expect(rows("d2", route).at(-1)).toEqual(["takeout", 5, "end"])
-    expect(rows("d3", route)).toEqual([])
+    expect(
+      daySections(route).map((section) => [section.dayNumber, section.points.map((p) => [p.point.id, p.number])]),
+    ).toEqual([
+      [1, [["putin", 1], ["cape", 2]]],
+      [2, [["camp", 3], ["bay", 4], ["takeout", 5]]],
+      [3, []],
+    ])
   })
 })

@@ -71,40 +71,19 @@ export function daysFromRoute(days: Day[], route: EditableRoute): Day[] {
   })
 }
 
-export type DayStop = {
-  point: EditablePoint
-  /** Its place along the whole route, from 1. */
-  number: number
-  /**
-   * "start": the overnight stop the day sets off from. "end": where it stops, if a day follows.
-   * "next": the following day's points past that stop, which the end can be moved onto.
-   */
-  kind: "start" | "via" | "end" | "next"
+export type DaySection = {
+  dayId: string
+  dayNumber: number
+  /** The day's own points, from the overnight stop it sets off from. */
+  points: { point: EditablePoint; number: number }[]
 }
 
-/** What one day is paddled through in order, followed by what the day after it is. */
-export function dayStops(route: EditableRoute, dayId: string): DayStop[] {
-  const days = numberedDays(route.days)
-  const index = days.findIndex((day) => day.id === dayId)
+/** The route day by day, each point numbered along the whole of it, from 1. */
+export function daySections(route: EditableRoute): DaySection[] {
   const inOrder = orderedPoints(route.points)
-  const own = inOrder.filter((point) => point.dayId === dayId)
-  if (index < 0 || own.length === 0) return []
-
-  const next = days[index + 1]
-  const following = next ? inOrder.filter((point) => point.dayId === next.id) : []
-  const listed = [...own, ...following]
-  // Until the next day has a point of its own, this one ends at its last.
-  const end = !next ? -1 : following.length > 0 ? own.length : own.length - 1
-  return listed.map((point, position) => ({
-    point,
-    number: inOrder.indexOf(point) + 1,
-    kind:
-      position === end
-        ? "end"
-        : end >= 0 && position > end
-          ? "next"
-          : index > 0 && position === 0
-            ? "start"
-            : "via",
+  return numberedDays(route.days).map((day) => ({
+    dayId: day.id,
+    dayNumber: day.dayNumber,
+    points: inOrder.flatMap((point, index) => (point.dayId === day.id ? [{ point, number: index + 1 }] : [])),
   }))
 }

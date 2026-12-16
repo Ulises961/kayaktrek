@@ -1,4 +1,4 @@
-import BottomSheet, { BottomSheetScrollView, BottomSheetView } from "@gorhom/bottom-sheet";
+import BottomSheet, { BottomSheetView } from "@gorhom/bottom-sheet";
 import { type ReactNode, useMemo } from "react";
 import { View } from "react-native";
 
@@ -121,7 +121,8 @@ export function ItinerarySheet({
       )}
     >
       {editing && !showingPoint ? (
-        <BottomSheetScrollView>{editPanel}</BottomSheetScrollView>
+        // The panel brings its own scroll view, to keep the days' headers afloat in it.
+        editPanel
       ) : (
         <BottomSheetView style={{ paddingBottom: 24 }}>
           {selectedPointId ? (

@@ -156,6 +156,15 @@ export default function TripMapScreen() {
   // M46: the route as rearranged in the edit sheet and not saved yet. The map draws it, and
   // points are not moved, added or deleted until it is saved or discarded.
   const [draft, setDraft] = useState<EditableRoute | null>(null);
+  // The days whose points are closed in that sheet, held here so that looking at a point and
+  // coming back leaves them closed.
+  const [collapsedDays, setCollapsedDays] = useState<ReadonlySet<string>>(new Set());
+  const toggleDay = (dayId: string) =>
+    setCollapsedDays((current) => {
+      const next = new Set(current);
+      if (!next.delete(dayId)) next.add(dayId);
+      return next;
+    });
   const [cachedTripState, setCachedTripState] = useState<string | null>(null);
   const [inConflict, setInConflict] = useState(false);
   const [draftPoint, setDraftPoint] = useState<DraftPoint | null>(null);
@@ -1045,6 +1054,8 @@ export default function TripMapScreen() {
             editPanel={
               isEditing ? (
                 <RouteEditPanel
+                  collapsedDays={collapsedDays}
+                  onToggleDay={toggleDay}
                   route={editableRoute}
                   day={selectedDay}
                   showStops={tripState === TRIP_STATE.BUILDING}

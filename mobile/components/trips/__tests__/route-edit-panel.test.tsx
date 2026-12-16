@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native"
+import { useState } from "react"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils"
 
@@ -9,6 +10,11 @@ import { routeFromDays } from "../../../lib/itinerary/route-draft"
 import type { EditableRoute } from "../../../lib/itinerary/route-edits"
 import { Text } from "../../ui/text"
 import { RouteEditPanel } from "../route-edit-panel"
+
+// The sheet's scroll view is gorhom's, which needs the whole sheet around it: a plain one here.
+jest.mock("@gorhom/bottom-sheet", () => ({
+  BottomSheetScrollView: jest.requireActual("react-native").ScrollView,
+}))
 
 function point(id: string, name: string, dayId: string, nextId: string | null) {
   return { id, name, dayId, nextId, latitude: 42, longitude: 3, type: "stop" as const }
@@ -28,7 +34,21 @@ const DAY_2: Day = {
 }
 const ROUTE = routeFromDays([DAY_1, DAY_2])
 
-async function open(props: Partial<React.ComponentProps<typeof RouteEditPanel>> = {}) {
+type PanelProps = React.ComponentProps<typeof RouteEditPanel>
+
+// The screen keeps which days are closed.
+function Panel(props: Omit<PanelProps, "collapsedDays" | "onToggleDay">) {
+  const [collapsedDays, setCollapsedDays] = useState<ReadonlySet<string>>(new Set())
+  const toggle = (dayId: string) =>
+    setCollapsedDays((current) => {
+      const next = new Set(current)
+      if (!next.delete(dayId)) next.add(dayId)
+      return next
+    })
+  return <RouteEditPanel {...props} collapsedDays={collapsedDays} onToggleDay={toggle} />
+}
+
+async function open(props: Partial<PanelProps> = {}) {
   const handlers = {
     onChange: jest.fn<void, [EditableRoute]>(),
     onSelectPoint: jest.fn(),
@@ -38,70 +58,123 @@ async function open(props: Partial<React.ComponentProps<typeof RouteEditPanel>> 
   }
   await render(
     <GestureHandlerRootView>
-      <RouteEditPanel route={ROUTE} day={DAY_1} showStops dirty={false} {...handlers} {...props} />
+      <Panel route={ROUTE} day={DAY_1} showStops dirty={false} {...handlers} {...props} />
     </GestureHandlerRootView>,
   )
   return handlers
 }
 
 describe("RouteEditPanel", () => {
-  it("lists the chosen day's points, where it ends, and the next day's below", async () => {
+  it("lists every day's points under its own header", async () => {
     await open()
 
-    expect(screen.getByText("Day 1")).toBeTruthy()
-    expect(screen.getByText("Put-in")).toBeTruthy()
-    expect(screen.getByText("Cape")).toBeTruthy()
+    for (const name of ["Put-in", "Cape", "Camp", "Take-out"]) expect(screen.getByText(name)).toBeTruthy()
+    expect(screen.getByLabelText("Collapse day 1")).toBeTruthy()
+    expect(screen.getByLabelText("Collapse day 2")).toBeTruthy()
+    expect(screen.getAllByText("2 points")).toHaveLength(2)
+  })
+
+  it("closes a day's points and opens them again, keeping its header", async () => {
+    await open()
+
+    await fireEvent.press(screen.getByLabelText("Collapse day 1"))
+
+    expect(screen.queryByText("Put-in")).toBeNull()
     expect(screen.getByText("Camp")).toBeTruthy()
-    expect(screen.getByText("Day 1 ends here")).toBeTruthy()
-    expect(screen.getByText("Take-out")).toBeTruthy()
+    expect(screen.getAllByText("2 points")).toHaveLength(2)
+
+    await fireEvent.press(screen.getByLabelText("Expand day 1"))
+
+    expect(screen.getByText("Put-in")).toBeTruthy()
   })
 
-  it("says where a later day sets off from", async () => {
-    await open({ day: DAY_2 })
-
-    expect(screen.getByText("Sets off from here")).toBeTruthy()
-    expect(screen.queryByText("Day 2 ends here")).toBeNull()
-  })
-
-  it("leaves the order of the points to the map", async () => {
+  it("gives the first day no handle, since the route starts it", async () => {
     await open()
 
-    expect(screen.queryByLabelText(/^Move /)).toBeNull()
+    expect(screen.getByLabelText("Move where day 2 starts")).toBeTruthy()
+    expect(screen.queryByLabelText("Move where day 1 starts")).toBeNull()
   })
 
-  // Rows are 48 high: the end moves by one point for each row the finger crosses.
-  async function drag(translationY: number) {
+  // Headers and rows are 48 high: header 1 at 0, Put-in 48, Cape 96, header 2 at 144,
+  // Camp 192, Take-out 240. Day 2's handle is taken in the middle of its header.
+  async function dragDay2(distance: number) {
     await act(() => {
-      fireGestureHandler(getByGestureTestId("day-end-drag"), [
+      fireGestureHandler(getByGestureTestId("day-start-drag-2"), [
         { translationY: 0 },
-        { translationY },
-        { translationY },
+        { translationY: distance },
+        { translationY: distance },
       ])
     })
+  }
+
+  async function scrollTo(y: number, above = 0) {
+    await fireEvent(screen.getByTestId("edit-top"), "layout", { nativeEvent: { layout: { height: above } } })
+    await fireEvent.scroll(screen.getByTestId("edit-scroll"), { nativeEvent: { contentOffset: { y } } })
   }
 
   const endOfDay1 = (route: EditableRoute) => route.days.find((day) => day.id === "d1")?.endPointId
 
   it.each([
-    ["up a row, ending the day earlier", -48, "cape"],
-    ["down a row, ending it later", 48, "takeout"],
-    ["past the top, keeping the day a leg", -500, "cape"],
-    ["past the bottom, stopping at the next day's last point", 500, "takeout"],
-  ])("drags the day's end %s", async (_case, distance, end) => {
+    ["a point of the day before", -48, "cape"],
+    ["a point of its own", 92, "takeout"],
+  ])("starts a day on the point its handle is dropped on: %s", async (_case, distance, start) => {
     const { onChange } = await open()
 
-    await drag(distance)
+    await dragDay2(distance)
 
     expect(onChange).toHaveBeenCalledTimes(1)
-    expect(endOfDay1(onChange.mock.calls[0][0])).toBe(end)
+    expect(endOfDay1(onChange.mock.calls[0][0])).toBe(start)
   })
 
-  it("changes nothing when the end is dropped where it was", async () => {
+  it.each([
+    ["on the first point, which the day before keeps", -108],
+    ["on a header", -144],
+    ["where it already starts", 48],
+  ])("changes nothing for a handle dropped %s", async (_case, distance) => {
     const { onChange } = await open()
 
-    await drag(10)
+    await dragDay2(distance)
 
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it("drops onto the points where a closed day has left them", async () => {
+    const { onChange } = await open()
+
+    // With day 1 closed: header 1 at 0, header 2 at 48, Camp 96, Take-out 144.
+    await fireEvent.press(screen.getByLabelText("Collapse day 1"))
+    await dragDay2(88)
+
+    expect(endOfDay1(onChange.mock.calls[0][0])).toBe("takeout")
+  })
+
+  it.each([
+    ["nothing above the list", 200, 0],
+    ["content above the list", 300, 100],
+  ])("takes the handle from where its header floats, with %s", async (_case, scrolled, above) => {
+    const { onChange } = await open()
+
+    // Day 2's header has stuck at 200 in the list, 56 below where it started.
+    await scrollTo(scrolled, above)
+    await dragDay2(36)
+
+    expect(endOfDay1(onChange.mock.calls[0][0])).toBe("takeout")
+  })
+
+  it("changes nothing for a handle dropped under the floating header", async () => {
+    const { onChange } = await open()
+
+    // Cape is scrolled beneath the header that floats at 96.
+    await scrollTo(96)
+    await dragDay2(-48)
+
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it("leaves the order of the points to the map", async () => {
+    await open()
+
+    expect(screen.queryByLabelText(/^Move .* (up|down)$/)).toBeNull()
   })
 
   it("picks a point to show it on the map", async () => {
@@ -110,12 +183,6 @@ describe("RouteEditPanel", () => {
     await fireEvent.press(screen.getByText("Cape"))
 
     expect(onSelectPoint).toHaveBeenCalledWith("cape")
-  })
-
-  it("says what to do with a day that has no points", async () => {
-    await open({ day: { id: "d3", dayNumber: 3, points: [] } })
-
-    expect(screen.getByText(/No points yet/)).toBeTruthy()
   })
 
   it("offers Save and Discard only once something was rearranged", async () => {
@@ -164,14 +231,14 @@ describe("RouteEditPanel", () => {
   })
 
   it("shows the date as plain text when it cannot be changed", async () => {
-    await open()
+    await open({ showStops: false })
 
     expect(screen.getByText(formatDayDate("2026-06-01"))).toBeTruthy()
     expect(screen.queryByLabelText("Change the date of day 1")).toBeNull()
   })
 
   it("still offers the trip's actions before there is any day", async () => {
-    await open({ day: null, tripActions: <Text>trip action</Text> })
+    await open({ day: null, showStops: false, tripActions: <Text>trip action</Text> })
 
     expect(screen.getByText("trip action")).toBeTruthy()
     expect(screen.getByText("Done")).toBeTruthy()
