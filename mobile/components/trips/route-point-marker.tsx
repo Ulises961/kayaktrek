@@ -1,5 +1,4 @@
-import { ViewAnnotation, type ViewAnnotationProps, type ViewAnnotationRef } from "@maplibre/maplibre-react-native"
-import { useEffect, useRef } from "react"
+import { ViewAnnotation, type ViewAnnotationProps } from "@maplibre/maplibre-react-native"
 import { View } from "react-native"
 
 import { POINT_TYPE } from "@shared/dtos/point"
@@ -18,17 +17,19 @@ export function RoutePointMarker({
   id: string
   point: LocatedRoutePoint
 } & Pick<ViewAnnotationProps, "draggable" | "onPress" | "onDragStart" | "onDrag" | "onDragEnd">) {
-  const annotation = useRef<ViewAnnotationRef>(null)
   const color = getDayColor(point.dayNumber)
   const size = point.type === POINT_TYPE.STOP ? 14 : 8
 
-  // Android draws the dot into an image once, and again only when asked.
-  useEffect(() => {
-    annotation.current?.refresh()
-  }, [color, size])
-
   return (
-    <ViewAnnotation ref={annotation} id={id} lngLat={[point.longitude, point.latitude]} {...annotationProps}>
+    // Android draws the dot into an image as the marker appears, so a new look needs a new
+    // marker. The marker's refresh() is no use here: React Native runs it before the view
+    // updates of the same frame, redrawing the old dot.
+    <ViewAnnotation
+      key={`${color}-${size}`}
+      id={id}
+      lngLat={[point.longitude, point.latitude]}
+      {...annotationProps}
+    >
       {/* MapLibre sizes a marker's tap area to exactly its children's bounds, with no
           hit-slop of its own, and the dot is too small to tap: the target is this 32px box. */}
       <View style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>

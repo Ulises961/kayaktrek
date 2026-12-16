@@ -11,10 +11,19 @@ import type { EditableRoute } from "../../../lib/itinerary/route-edits"
 import { Text } from "../../ui/text"
 import { RouteEditPanel } from "../route-edit-panel"
 
+const mockScrollTo = jest.fn()
+
 // The sheet's scroll view is gorhom's, which needs the whole sheet around it: a plain one here.
-jest.mock("@gorhom/bottom-sheet", () => ({
-  BottomSheetScrollView: jest.requireActual("react-native").ScrollView,
-}))
+jest.mock("@gorhom/bottom-sheet", () => {
+  const React = jest.requireActual("react")
+  const { ScrollView } = jest.requireActual("react-native")
+  return {
+    BottomSheetScrollView: ({ ref, ...props }: { ref: React.Ref<unknown> }) => {
+      React.useImperativeHandle(ref, () => ({ scrollTo: mockScrollTo }))
+      return React.createElement(ScrollView, props)
+    },
+  }
+})
 
 function point(id: string, name: string, dayId: string, nextId: string | null) {
   return { id, name, dayId, nextId, latitude: 42, longitude: 3, type: "stop" as const }
@@ -65,6 +74,13 @@ async function open(props: Partial<PanelProps> = {}) {
 }
 
 describe("RouteEditPanel", () => {
+  beforeEach(() => mockScrollTo.mockClear())
+
+  async function scrollTo(y: number, above = 0) {
+    await fireEvent(screen.getByTestId("edit-top"), "layout", { nativeEvent: { layout: { height: above } } })
+    await fireEvent.scroll(screen.getByTestId("edit-scroll"), { nativeEvent: { contentOffset: { y } } })
+  }
+
   it("lists every day's points under its own header", async () => {
     await open()
 
@@ -95,6 +111,27 @@ describe("RouteEditPanel", () => {
     expect(screen.queryByLabelText("Move where day 1 starts")).toBeNull()
   })
 
+  it.each([
+    ["nothing above the list", 120, 0, 0],
+    ["content above the list", 220, 100, 100],
+  ])("keeps a header closed while floating at the top, with %s", async (_case, scrolled, above, top) => {
+    await open()
+
+    await scrollTo(scrolled, above)
+    await fireEvent.press(screen.getByLabelText("Collapse day 1"))
+
+    expect(mockScrollTo).toHaveBeenCalledWith({ y: top, animated: false })
+  })
+
+  it("leaves the list where it is when the header closed was not floating", async () => {
+    await open()
+
+    await fireEvent.press(screen.getByLabelText("Collapse day 1"))
+    await fireEvent.press(screen.getByLabelText("Expand day 1"))
+
+    expect(mockScrollTo).not.toHaveBeenCalled()
+  })
+
   // Headers and rows are 48 high: header 1 at 0, Put-in 48, Cape 96, header 2 at 144,
   // Camp 192, Take-out 240. Day 2's handle is taken in the middle of its header.
   async function dragDay2(distance: number) {
@@ -105,11 +142,6 @@ describe("RouteEditPanel", () => {
         { translationY: distance },
       ])
     })
-  }
-
-  async function scrollTo(y: number, above = 0) {
-    await fireEvent(screen.getByTestId("edit-top"), "layout", { nativeEvent: { layout: { height: above } } })
-    await fireEvent.scroll(screen.getByTestId("edit-scroll"), { nativeEvent: { contentOffset: { y } } })
   }
 
   const endOfDay1 = (route: EditableRoute) => route.days.find((day) => day.id === "d1")?.endPointId

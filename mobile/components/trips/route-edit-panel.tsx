@@ -1,4 +1,4 @@
-import { BottomSheetScrollView } from "@gorhom/bottom-sheet"
+import { BottomSheetScrollView, type BottomSheetScrollViewMethods } from "@gorhom/bottom-sheet"
 import { CalendarIcon } from "lucide-react-native"
 import { type ReactNode, useRef, useState } from "react"
 import { Pressable, View } from "react-native"
@@ -55,6 +55,7 @@ export function RouteEditPanel({
   tripActions?: ReactNode
 }) {
   const sections = showStops ? daySections(route) : []
+  const scroll = useRef<BottomSheetScrollViewMethods>(null)
   const scrolled = useRef(0)
   const aboveList = useRef(0)
   // Where a dragged handle would put its day's start.
@@ -86,8 +87,17 @@ export function RouteEditPanel({
     }
   }
 
+  function toggle(index: number) {
+    const { dayId } = sections[index]
+    const top = aboveList.current + headerTop(sections, collapsedDays, index)
+    // Closing a floating header would otherwise leave the list in the middle of a later day.
+    if (!collapsedDays.has(dayId) && scrolled.current > top) scroll.current?.scrollTo({ y: top, animated: false })
+    onToggleDay(dayId)
+  }
+
   return (
     <BottomSheetScrollView
+      ref={scroll}
       testID="edit-scroll"
       // The first child is everything above the days; then a header and a body for each.
       stickyHeaderIndices={sections.map((_section, index) => 1 + index * 2)}
@@ -147,7 +157,7 @@ export function RouteEditPanel({
             key={`${section.dayId}-header`}
             section={section}
             open={open}
-            onToggle={() => onToggleDay(section.dayId)}
+            onToggle={() => toggle(index)}
             drag={index > 0 ? dragOf(index) : undefined}
           />,
           <View key={`${section.dayId}-points`}>
