@@ -7,6 +7,29 @@ All notable changes to this project are documented here. The format is based on
 A version here means a git tag, which is the only thing that publishes images — see
 `DEPLOY.md`. Tagging does not deploy; deploying is a separate manual step.
 
+## [1.9.0] - 2026-12-19
+
+### Changed
+
+- **Wind and swell on the map are drawn in a new way.** Wind is shown as comets, short bright heads
+  with fading tails that move with the air, and swell as crests that travel with the waves. They
+  follow the hour chosen in the weather grids, as before, and the wind colours and legend are
+  unchanged. The old wind layer is gone along with its dependency.
+- A crew member can give a requirement that has no gear type a type after the fact, which also
+  sets its category. A type that is already set cannot be changed this way, and a personal type
+  cannot be given to a shared requirement. The web screens do not offer this yet; the mobile app
+  does.
+- Dependency updates: Next.js 16.5, motion 15, cryptography 51, SQLAlchemy 2.0.59 and Logfire 6.2,
+  with the usual minor updates to the frontend's other dependencies.
+
+### Deploy notes
+
+- No migration, no new environment variable, no forced logout, no manual step. The images are
+  the whole release.
+- **The mobile app is not part of this release** (it is not published). Its map previews on
+  Explore, the day sheet's pinned Save bar, the wind and wave arrows and the position-sharing
+  prompts are in the code but reach no one until it ships.
+
 ## [1.8.0] - 2026-12-11
 
 ### Added
