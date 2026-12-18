@@ -50,11 +50,40 @@ describe("prepareLocation", () => {
     await expect(prepareLocation()).resolves.toBeUndefined()
   })
 
-  it("says location is off when it still is after the offer", async () => {
+  it("says location is off at once when the offer was declined and it still is", async () => {
     location.enableNetworkProviderAsync.mockRejectedValue(new Error("declined"))
     location.hasServicesEnabledAsync.mockResolvedValue(false)
 
     await expect(prepareLocation()).rejects.toThrow("Location is switched off")
+    expect(location.hasServicesEnabledAsync).toHaveBeenCalledTimes(1)
+  })
+
+  // The phone takes a moment to report a switch the paddler has just accepted: asking at once
+  // answered "off" and said so, straight after they had switched it on.
+  describe("after the offer was accepted", () => {
+    beforeEach(() => jest.useFakeTimers())
+    afterEach(() => jest.useRealTimers())
+
+    it("waits for the phone to report location on, rather than saying it is off", async () => {
+      location.hasServicesEnabledAsync
+        .mockResolvedValueOnce(false)
+        .mockResolvedValueOnce(false)
+        .mockResolvedValue(true)
+
+      const ready = prepareLocation()
+      await jest.advanceTimersByTimeAsync(1_000)
+
+      await expect(ready).resolves.toBeUndefined()
+    })
+
+    it("says location is off when the phone still reports it off after a few seconds", async () => {
+      location.hasServicesEnabledAsync.mockResolvedValue(false)
+
+      const outcome = expect(prepareLocation()).rejects.toThrow("Location is switched off")
+      await jest.advanceTimersByTimeAsync(5_000)
+
+      await outcome
+    })
   })
 })
 
