@@ -1,10 +1,13 @@
 import { fireEvent, render, screen } from "@testing-library/react-native"
+import { Alert } from "react-native"
 
 import { SharingCard } from "@mobile/components/live/sharing-card"
+import { openLocationSettings } from "@mobile/lib/live/open-location-settings"
 import { describeStatus, type SharingStatus } from "@mobile/lib/live/position/sharing-status"
 import { useSharing } from "@mobile/lib/live/position/use-sharing"
 
 jest.mock("@mobile/lib/live/position/use-sharing", () => ({ useSharing: jest.fn() }))
+jest.mock("@mobile/lib/live/open-location-settings", () => ({ openLocationSettings: jest.fn() }))
 
 const NOW = Date.UTC(2026, 9, 28, 12, 0, 0)
 const start = jest.fn()
@@ -14,8 +17,18 @@ function showing(status: SharingStatus, error: string | null = null) {
   jest.mocked(useSharing).mockReturnValue({ status, now: NOW, error, start, stop })
 }
 
+function pressedInAlert(text: string) {
+  const buttons = (Alert.alert as unknown as jest.Mock).mock.calls.at(-1)?.[2] as {
+    text: string
+    onPress?: () => void
+  }[]
+  buttons.find((button) => button.text === text)?.onPress?.()
+}
+
 beforeEach(() => {
   jest.clearAllMocks()
+  start.mockResolvedValue(null)
+  jest.spyOn(Alert, "alert").mockImplementation(() => {})
 })
 
 describe("SharingCard", () => {
@@ -54,5 +67,31 @@ describe("SharingCard", () => {
     showing({ kind: "off" }, "Location is switched off on this phone.")
     await render(<SharingCard tripId="trip-1" />)
     expect(screen.getByText("Location is switched off on this phone.")).toBeTruthy()
+  })
+
+  it("takes the paddler to the phone's location switch when starting finds it off, and says nothing when it starts", async () => {
+    showing({ kind: "off" })
+    await render(<SharingCard tripId="trip-1" />)
+
+    await fireEvent.press(screen.getByText("Start sharing"))
+    expect(Alert.alert).not.toHaveBeenCalled()
+
+    start.mockResolvedValue("location-off")
+    await fireEvent.press(screen.getByText("Start sharing"))
+    expect(Alert.alert).toHaveBeenCalledTimes(1)
+    expect(openLocationSettings).not.toHaveBeenCalled()
+
+    pressedInAlert("Open settings")
+    expect(openLocationSettings).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not offer the location switch for a failure that is not about it", async () => {
+    showing({ kind: "off" })
+    start.mockResolvedValue("permission")
+    await render(<SharingCard tripId="trip-1" />)
+
+    await fireEvent.press(screen.getByText("Start sharing"))
+
+    expect(Alert.alert).not.toHaveBeenCalled()
   })
 })

@@ -111,6 +111,28 @@ describe("useSharing", () => {
     expect(result.current.error).toBe("Location is switched off.")
   })
 
+  it("tells the caller why a share could not start, and that it did start", async () => {
+    jest.mocked(startSharing).mockResolvedValue(undefined)
+    const { result } = await renderHook(() => useSharing("trip-1"))
+    let outcome: unknown
+    await act(async () => {
+      outcome = await result.current.start()
+    })
+    expect(outcome).toBeNull()
+
+    jest.mocked(startSharing).mockRejectedValue(new SharingStartError("location-off", "Location is switched off."))
+    await act(async () => {
+      outcome = await result.current.start()
+    })
+    expect(outcome).toBe("location-off")
+
+    jest.mocked(startSharing).mockRejectedValue(new Error("native crash"))
+    await act(async () => {
+      outcome = await result.current.start()
+    })
+    expect(outcome).toBe("start-failed")
+  })
+
   it("shows a generic message for a failure it does not recognise", async () => {
     jest.mocked(startSharing).mockRejectedValue(new Error("native crash"))
     const { result } = await renderHook(() => useSharing("trip-1"))

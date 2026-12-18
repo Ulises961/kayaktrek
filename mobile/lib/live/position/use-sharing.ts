@@ -2,7 +2,7 @@ import * as Location from "expo-location"
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { AppState } from "react-native"
 
-import { SharingStartError, startSharing, stopSharing } from "./position-engine"
+import { SharingStartError, startSharing, stopSharing, type StartFailure } from "./position-engine"
 import { sharingStatus, type SharingStatus } from "./sharing-status"
 import { getSharingRecord, subscribeSharing } from "./sharing-state"
 import { POSITION_TASK, STOP_REASON } from "./types"
@@ -37,7 +37,8 @@ export function useSharing(tripId: string): {
   status: SharingStatus
   now: number
   error: string | null
-  start: () => Promise<void>
+  /** Why the share could not start, or null when it did. */
+  start: () => Promise<StartFailure | null>
   stop: () => Promise<void>
 } {
   const stored = useSyncExternalStore(subscribeSharing, getSharingRecord)
@@ -64,14 +65,17 @@ export function useSharing(tripId: string): {
     }
   }, [refresh])
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (): Promise<StartFailure | null> => {
     setError(null)
+    let failure: StartFailure | null = null
     try {
       await startSharing({ kind: "trip", tripId })
     } catch (caught) {
+      failure = caught instanceof SharingStartError ? caught.reason : "start-failed"
       setError(caught instanceof SharingStartError ? caught.message : "Sharing could not be started.")
     }
     await refresh()
+    return failure
   }, [tripId, refresh])
 
   const stop = useCallback(async () => {
