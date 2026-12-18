@@ -51,6 +51,15 @@ describe("WeatherHourGrid", () => {
     expect(arrowAngle("wind-direction-12:00:00")).toBeCloseTo(90, 5);
   });
 
+  it("points an hour with a wind speed and no direction north", async () => {
+    const noDirection: WeatherState[] = [
+      { dayId: "day-1", time: "06:00:00", temperature: 15, windForce: 8, windDirection: null },
+    ];
+    await render(<WeatherHourGrid states={noDirection} />);
+
+    expect(arrowAngle("wind-direction-06:00:00")).toBeCloseTo(0, 5);
+  });
+
   it("shows the Beaufort force in knots per hour", async () => {
     const { getByText } = await render(<WeatherHourGrid states={states} />);
 
