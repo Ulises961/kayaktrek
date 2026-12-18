@@ -96,85 +96,88 @@ export function RouteEditPanel({
   }
 
   return (
-    <BottomSheetScrollView
-      ref={scroll}
-      testID="edit-scroll"
-      // The first child is everything above the days; then a header and a body for each.
-      stickyHeaderIndices={sections.map((_section, index) => 1 + index * 2)}
-      onScroll={(event) => {
-        scrolled.current = event.nativeEvent.contentOffset.y
-      }}
-    >
-      <View
-        testID="edit-top"
-        collapsable={false}
-        onLayout={(event) => {
-          aboveList.current = event.nativeEvent.layout.height
+    <View className="flex-1">
+      <BottomSheetScrollView
+        ref={scroll}
+        testID="edit-scroll"
+        // The first child is everything above the days; then a header and a body for each.
+        stickyHeaderIndices={sections.map((_section, index) => 1 + index * 2)}
+        onScroll={(event) => {
+          scrolled.current = event.nativeEvent.contentOffset.y
         }}
       >
-        <Stack className="gap-3 px-4 pb-3 pt-3">
-          <Row className="items-center justify-between gap-2">
-            <Row className="min-w-0 flex-1 items-center gap-2">
-              {day && (
-                <>
-                  <View className="h-3 w-3 rounded-full" style={{ backgroundColor: getDayColor(day.dayNumber) }} />
-                  <Text className="text-base font-semibold">{`Day ${day.dayNumber}`}</Text>
-                  <DayDate day={day} onPress={onEditDate} />
-                </>
-              )}
+        <View
+          testID="edit-top"
+          collapsable={false}
+          onLayout={(event) => {
+            aboveList.current = event.nativeEvent.layout.height
+          }}
+        >
+          <Stack className="gap-3 px-4 pb-3 pt-3">
+            <Row className="items-center justify-between gap-2">
+              <Row className="min-w-0 flex-1 items-center gap-2">
+                {day && (
+                  <>
+                    <View className="h-3 w-3 rounded-full" style={{ backgroundColor: getDayColor(day.dayNumber) }} />
+                    <Text className="text-base font-semibold">{`Day ${day.dayNumber}`}</Text>
+                    <DayDate day={day} onPress={onEditDate} />
+                  </>
+                )}
+              </Row>
+              <Button size="sm" variant="outline" onPress={onDone}>
+                Done
+              </Button>
             </Row>
-            <Button size="sm" variant="outline" onPress={onDone}>
-              Done
+
+            {dayActions}
+
+            {sections.length > 0 && <SectionLabel>Points</SectionLabel>}
+          </Stack>
+        </View>
+
+        {sections.flatMap((section, index) => {
+          const open = !collapsedDays.has(section.dayId)
+          return [
+            <DayHeader
+              key={`${section.dayId}-header`}
+              section={section}
+              open={open}
+              onToggle={() => toggle(index)}
+              drag={index > 0 ? dragOf(index) : undefined}
+            />,
+            <View key={`${section.dayId}-points`}>
+              {open && (
+                <DayPointRows
+                  section={section}
+                  markedPointId={mark?.pointId ?? null}
+                  markedDayNumber={mark?.dayNumber ?? null}
+                  onSelectPoint={onSelectPoint}
+                />
+              )}
+            </View>,
+          ]
+        })}
+
+        <View className="px-4 pb-8 pt-3">{tripActions}</View>
+      </BottomSheetScrollView>
+      {dirty && (
+        // Outside the list: however far it is scrolled, or however many days are closed, an
+        // unsaved rearrangement keeps its Save in reach.
+        <Stack className="gap-2 border-t border-primary/30 bg-card px-4 pb-6 pt-3">
+          <Text className="text-xs text-muted-foreground">
+            Not saved yet. Save or discard before changing points on the map.
+          </Text>
+          <Row className="justify-end gap-2">
+            <Button size="sm" variant="outline" onPress={onDiscard}>
+              Discard
+            </Button>
+            <Button size="sm" variant="cta" onPress={onSave}>
+              Save
             </Button>
           </Row>
-
-          {dirty && (
-            <Stack className="gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3">
-              <Text className="text-xs text-muted-foreground">
-                Not saved yet. Save or discard before changing points on the map.
-              </Text>
-              <Row className="justify-end gap-2">
-                <Button size="sm" variant="outline" onPress={onDiscard}>
-                  Discard
-                </Button>
-                <Button size="sm" variant="cta" onPress={onSave}>
-                  Save
-                </Button>
-              </Row>
-            </Stack>
-          )}
-
-          {dayActions}
-
-          {sections.length > 0 && <SectionLabel>Points</SectionLabel>}
         </Stack>
-      </View>
-
-      {sections.flatMap((section, index) => {
-        const open = !collapsedDays.has(section.dayId)
-        return [
-          <DayHeader
-            key={`${section.dayId}-header`}
-            section={section}
-            open={open}
-            onToggle={() => toggle(index)}
-            drag={index > 0 ? dragOf(index) : undefined}
-          />,
-          <View key={`${section.dayId}-points`}>
-            {open && (
-              <DayPointRows
-                section={section}
-                markedPointId={mark?.pointId ?? null}
-                markedDayNumber={mark?.dayNumber ?? null}
-                onSelectPoint={onSelectPoint}
-              />
-            )}
-          </View>,
-        ]
-      })}
-
-      <View className="px-4 pb-8 pt-3">{tripActions}</View>
-    </BottomSheetScrollView>
+      )}
+    </View>
   )
 }
 

@@ -1,4 +1,4 @@
-import { Navigation2, Waves } from "lucide-react-native";
+import { Waves } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import { ScrollView } from "react-native-gesture-handler";
 
@@ -9,6 +9,7 @@ import { waveHeightSeverity } from "@shared/weather/beaufort";
 
 import { Row, Stack } from "../ui/layout";
 import { Text } from "../ui/text";
+import { DirectionArrow } from "./direction-arrow";
 
 // Matches web's SeaGrid severity coloring (sea-grid.tsx's waveSeverityStyles).
 const WAVE_COLOR: Record<ReturnType<typeof waveHeightSeverity>, string> = {
@@ -90,10 +91,11 @@ export function SeaHourGrid({
                   <Text className="text-[10px] text-muted-foreground">—</Text>
                 )}
                 {s.waveDirection != null && (
-                  <Navigation2
-                    size={10}
+                  <DirectionArrow
+                    size={12}
                     color={lightTokens.mutedForeground}
-                    style={{ transform: [{ rotate: `${s.waveDirection}deg` }] }}
+                    degrees={s.waveDirection}
+                    testID={`wave-direction-${s.time}`}
                   />
                 )}
               </Stack>
