@@ -174,17 +174,18 @@ function registerTask(): Promise<void> {
 }
 
 export async function startSharing(target: SharingTarget, deps: EngineDeps = liveDeps): Promise<void> {
-  const { status } = await Location.requestForegroundPermissionsAsync()
-  if (status !== "granted") {
-    throw new SharingStartError("permission", "Location permission is needed to share your position.")
-  }
   // The app permission is not the system switch. A service registered while the switch is off looks
-  // healthy and delivers nothing, so refuse here and say so.
+  // healthy and delivers nothing, so refuse here and say so. This comes before the permission is asked
+  // for: a paddler who allows it should not then be told that nothing can be shared.
   if (!(await Location.hasServicesEnabledAsync())) {
     throw new SharingStartError(
       "location-off",
-      "Location is switched off on this phone. Switch it on from the quick settings, then start sharing.",
+      "Location is switched off on this phone. Switch it on, then start sharing.",
     )
+  }
+  const { status } = await Location.requestForegroundPermissionsAsync()
+  if (status !== "granted") {
+    throw new SharingStartError("permission", "Location permission is needed to share your position.")
   }
 
   const now = deps.now()

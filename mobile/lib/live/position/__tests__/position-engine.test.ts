@@ -285,6 +285,16 @@ describe("startSharing", () => {
     expect(location.startLocationUpdatesAsync).not.toHaveBeenCalled()
   })
 
+  it("checks the system location switch before asking for the permission, so the paddler is not asked for one and then told nothing can be shared", async () => {
+    location.hasServicesEnabledAsync.mockResolvedValue(false)
+
+    await expect(startSharing({ kind: "trip", tripId: "trip-1" }, deps)).rejects.toMatchObject({
+      reason: "location-off",
+    })
+
+    expect(location.requestForegroundPermissionsAsync).not.toHaveBeenCalled()
+  })
+
   it("starts the foreground service that outlives the app being swiped away, and the watchdog", async () => {
     await startSharing({ kind: "trip", tripId: "trip-1" }, deps)
     expect(location.startLocationUpdatesAsync).toHaveBeenCalledWith(
