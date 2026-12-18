@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native"
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native"
 import { useState } from "react"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 import {
@@ -305,6 +305,26 @@ describe("RouteEditPanel", () => {
     expect(onSave).toHaveBeenCalledTimes(1)
     expect(onDiscard).toHaveBeenCalledTimes(1)
     expect(screen.getByText(/before changing points on the map/)).toBeTruthy()
+  })
+
+  it("keeps Save and Discard outside the scrolling list, so they stay in reach", async () => {
+    await open({ dirty: true })
+
+    const list = within(screen.getByTestId("edit-scroll"))
+    expect(list.queryByText("Save")).toBeNull()
+    expect(list.queryByText("Discard")).toBeNull()
+    expect(screen.getByText("Save")).toBeTruthy()
+    expect(screen.getByText("Discard")).toBeTruthy()
+  })
+
+  it("keeps Save and Discard while every day is closed", async () => {
+    await open({ dirty: true })
+
+    await fireEvent.press(screen.getByLabelText("Collapse day 1"))
+    await fireEvent.press(screen.getByLabelText("Collapse day 2"))
+
+    expect(screen.getByText("Save")).toBeTruthy()
+    expect(screen.getByText(/Not saved yet/)).toBeTruthy()
   })
 
   it("keeps the point list to a trip still being planned, with the actions either way", async () => {
