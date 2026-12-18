@@ -8,6 +8,18 @@ import type { OwnPosition } from "./use-own-position"
 
 const FIX_TIMEOUT_MS = 15_000
 const RECENT_FIX_MS = 60_000
+// How long the phone is given to report a location switch the paddler has just accepted.
+const SWITCH_SETTLE_MS = 3_000
+const SWITCH_POLL_MS = 250
+
+async function waitForLocationOn(): Promise<boolean> {
+  const giveUpAt = Date.now() + SWITCH_SETTLE_MS
+  for (;;) {
+    if (await Location.hasServicesEnabledAsync()) return true
+    if (Date.now() >= giveUpAt) return false
+    await new Promise((resolve) => setTimeout(resolve, SWITCH_POLL_MS))
+  }
+}
 
 /** Gets the phone ready to be located, asking for what is missing. Throws what to do about it. */
 export async function prepareLocation(): Promise<void> {
@@ -15,12 +27,17 @@ export async function prepareLocation(): Promise<void> {
   if (status !== "granted") {
     throw new Error("Allow location for Kayaktrek in the phone's settings to see where you are.")
   }
+  let declined = false
   try {
     await Location.enableNetworkProviderAsync()
   } catch {
     // Declining only refuses the extra accuracy; GPS still answers if location itself is on.
+    declined = true
   }
-  if (!(await Location.hasServicesEnabledAsync())) {
+  // Accepting the offer switches location on, but the phone reports it a moment later. A paddler
+  // who declined has nothing to wait for.
+  const on = declined ? await Location.hasServicesEnabledAsync() : await waitForLocationOn()
+  if (!on) {
     throw new Error("Location is switched off on this phone. Switch it on to see where you are.")
   }
 }
