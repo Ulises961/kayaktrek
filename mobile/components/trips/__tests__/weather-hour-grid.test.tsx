@@ -2,6 +2,7 @@ import { fireEvent, render } from "@testing-library/react-native";
 
 import type { WeatherState } from "@shared/dtos/weather";
 
+import { arrowAngle } from "../../../test-utils/arrow-angle";
 import { WeatherHourGrid } from "../weather-hour-grid";
 
 const states: WeatherState[] = [
@@ -41,6 +42,13 @@ describe("WeatherHourGrid", () => {
     expect(getByText("18°")).toBeTruthy();
     expect(getByText("12:00")).toBeTruthy();
     expect(getByText("22°")).toBeTruthy();
+  });
+
+  it("points each wind arrow the way the wind blows", async () => {
+    await render(<WeatherHourGrid states={states} />);
+
+    expect(arrowAngle("wind-direction-09:00:00")).toBeCloseTo(270, 5);
+    expect(arrowAngle("wind-direction-12:00:00")).toBeCloseTo(90, 5);
   });
 
   it("shows the Beaufort force in knots per hour", async () => {

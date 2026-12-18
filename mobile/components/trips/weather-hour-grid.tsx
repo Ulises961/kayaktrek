@@ -2,7 +2,6 @@ import {
   Cloud,
   CloudRain,
   CloudSun,
-  Navigation2,
   Sun,
 } from "lucide-react-native";
 import { Pressable, View } from "react-native"
@@ -15,6 +14,7 @@ import { beaufortSeverity, knotsToBeaufort } from "@shared/weather/beaufort";
 
 import { Row, Stack } from "../ui/layout";
 import { Text } from "../ui/text";
+import { DirectionArrow } from "./direction-arrow";
 
 // Matches web's BeaufortPill severity coloring (beaufort-pill.tsx) — a small
 // fixed palette, not the shared --state-* tokens (those are for trip state,
@@ -76,12 +76,11 @@ export function WeatherHourGrid({
                 </Text>
                 {s.windForce != null ? (
                   <Stack className="items-center gap-0.5">
-                    <Navigation2
-                      size={12}
+                    <DirectionArrow
+                      size={14}
                       color={lightTokens.mutedForeground}
-                      style={{
-                        transform: [{ rotate: `${s.windDirection ?? 0}deg` }],
-                      }}
+                      degrees={s.windDirection ?? 0}
+                      testID={`wind-direction-${s.time}`}
                     />
                     <Text
                       className="text-[10px] font-semibold tabular-nums"

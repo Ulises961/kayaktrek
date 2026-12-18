@@ -2,6 +2,7 @@ import { fireEvent, render } from "@testing-library/react-native";
 
 import type { SeaState } from "@shared/dtos/sea";
 
+import { arrowAngle } from "../../../test-utils/arrow-angle";
 import { SeaHourGrid } from "../sea-hour-grid";
 
 const states: SeaState[] = [
@@ -29,6 +30,13 @@ describe("SeaHourGrid", () => {
   it("renders nothing when there are no hourly states", async () => {
     const { toJSON } = await render(<SeaHourGrid states={[]} />);
     expect(toJSON()).toBeNull();
+  });
+
+  it("points each wave arrow the way the waves run", async () => {
+    await render(<SeaHourGrid states={states} />);
+
+    expect(arrowAngle("wave-direction-09:00:00")).toBeCloseTo(200, 5);
+    expect(arrowAngle("wave-direction-12:00:00")).toBeCloseTo(210, 5);
   });
 
   it("shows a card per hour with wave height", async () => {
