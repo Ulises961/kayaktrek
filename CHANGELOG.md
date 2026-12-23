@@ -7,6 +7,27 @@ All notable changes to this project are documented here. The format is based on
 A version here means a git tag, which is the only thing that publishes images — see
 `DEPLOY.md`. Tagging does not deploy; deploying is a separate manual step.
 
+## [1.9.1] - 2026-12-23
+
+### Security
+
+- Next.js 16.5.3, which includes 16.5.2's fixes for eight advisories (five high, three moderate).
+  They include an authorization bypass in the request proxy through duplicate query parameters,
+  a credential disclosure through Server Action redirect chains, and denial of service in image
+  optimization and streaming route handlers.
+
+### Changed
+
+- Dependency updates only: the object-storage client (boto3 1.45), the Redis client 8.2.1, and
+  minor updates to the frontend's forms, UI primitives, icons, motion and tracing libraries.
+  No behaviour changes are intended.
+
+### Deploy notes
+
+- No migration, no new environment variable, no forced logout, no manual step. The images are
+  the whole release.
+- The mobile app is not part of this release.
+
 ## [1.9.0] - 2026-12-19
 
 ### Changed
