@@ -14,6 +14,9 @@ overrides:
   '@expo/cli>zod': ^4.6.6
 
 patchedDependencies:
+  '@shopify/react-native-skia@2.14.0':
+    hash: 0ca2eceae0eeaa5401c5dbcb0bc72f767ab29fdc78f0def0c320ae5d59048726
+    path: patches/@shopify__react-native-skia@2.14.0.patch
   expo-task-manager@57.0.21:
     hash: 68bf11317639180e72b6b81974ff3dc3d4e6811234c560055a47c02fcebd9178
     path: patches/expo-task-manager@57.0.21.patch
@@ -36,7 +39,7 @@ importers:
         version: 12.0.1(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.8))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.8))(react@19.2.8)
       '@shopify/react-native-skia':
         specifier: 2.14.0
-        version: 2.14.0(a5482d15a7d08e67415a531ee0a2bbd3)
+        version: 2.14.0(patch_hash=0ca2eceae0eeaa5401c5dbcb0bc72f767ab29fdc78f0def0c320ae5d59048726)(a5482d15a7d08e67415a531ee0a2bbd3)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -6781,7 +6784,9 @@ snapshots:
       metro-runtime: 0.84.5
     transitivePeerDependencies:
       - '@babel/core'
+      - bufferutil
       - supports-color
+      - utf-8-validate
 
   '@react-native/normalize-colors@0.86.3': {}
 
@@ -6796,7 +6801,7 @@ snapshots:
 
   '@rtsao/scc@1.1.0': {}
 
-  '@shopify/react-native-skia@2.14.0(a5482d15a7d08e67415a531ee0a2bbd3)':
+  '@shopify/react-native-skia@2.14.0(patch_hash=0ca2eceae0eeaa5401c5dbcb0bc72f767ab29fdc78f0def0c320ae5d59048726)(a5482d15a7d08e67415a531ee0a2bbd3)':
     dependencies:
       canvaskit-wasm: 0.41.0
       react: 19.2.8

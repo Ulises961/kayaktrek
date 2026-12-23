@@ -1,0 +1,21 @@
+diff --git a/android/build.gradle b/android/build.gradle
+index d924d071ca63f18b798a3c9bb64ebf9456f5e005..178498f8a8ad658151bb3caba844b784d3d70fb4 100644
+--- a/android/build.gradle
++++ b/android/build.gradle
+@@ -66,11 +66,14 @@ static def resolveNodePackage(packageName, baseDir) {
+ // which takes precedence over the npm package when present.
+ def useGraphite = file("${projectDir}/../libs/.graphite").exists()
+ def localGraphiteLibs = file("${projectDir}/../libs/android")
+-def skiaLibsPath = useGraphite
++// SKIA_LIBS_DIR links libraries built from source (<dir>/<abi>/*.a) instead of the
++// npm binaries.
++def sourceLibsDir = System.getenv('SKIA_LIBS_DIR')
++def skiaLibsPath = sourceLibsDir ? sourceLibsDir : (useGraphite
+     ? (localGraphiteLibs.exists()
+         ? "${projectDir}/../libs/android"
+         : "${resolveNodePackage('react-native-skia-graphite-android', projectDir)}/libs")
+-    : "${resolveNodePackage('react-native-skia-android', projectDir)}/libs"
++    : "${resolveNodePackage('react-native-skia-android', projectDir)}/libs")
+ 
+ // Both packages must link the exact same Dawn artifact: compare this
+ // Graphite build's Dawn release tag (libs/.dawn-version) with the tag
