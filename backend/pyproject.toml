@@ -40,7 +40,7 @@ dependencies = [
     "global-land-mask>=1.0.0",
     "gevent",
     "psycogreen",
-    "timezonefinder>=9.2.0",
+    "timezonefinder>=9.3.0",
     "logfire[celery,flask,requests,sqlalchemy]>=6.2.0",
     "apispec>=6.10.1",
     "apispec-webframeworks>=1.2.0",
